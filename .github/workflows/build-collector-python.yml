@@ -59,8 +59,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # O nome da imagem no GHCR precisa estar em minúsculas. A tag é o SHA do commit,
-      # nunca `latest`.
       - name: Set image reference
         id: image
         run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/probekit-voucher-collector:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
@@ -72,8 +70,6 @@ jobs:
           docker build -t "$IMAGE" backend/voucher-collector-python
           docker image ls "$IMAGE"
 
-      # Sem nenhuma variável o job tem que sair com código 2 e dizer o que falta. Um
-      # build sem erro não prova que a imagem funciona: este passo prova.
       - name: Smoke test
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
@@ -92,8 +88,6 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-      # O primeiro pacote publicado nasce PRIVADO. Torná-lo público é um passo manual,
-      # na página do pacote no GitHub: sem isso o Container Apps Job não baixa a imagem.
       - name: Push image
         env:
           IMAGE: ${{ steps.image.outputs.ref }}

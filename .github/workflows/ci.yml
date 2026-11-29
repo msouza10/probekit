@@ -146,3 +146,31 @@ jobs:
 
       - name: ShellCheck
         run: shellcheck infra/shellscript/*.sh
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      IMAGE: voucher-collector:ci
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: |
+          docker build -t "$IMAGE" backend/voucher-collector-python
+          docker image ls "$IMAGE"
+
+      - name: Smoke test
+        run: |
+          codigo=0
+          saida=$(docker run --rm "$IMAGE" 2>&1) || codigo=$?
+          echo "$saida"
+          if [ "$codigo" -ne 2 ]; then
+            echo "::error::a imagem devia sair com código 2 sem variáveis, mas saiu com $codigo"
+            exit 1
+          fi
+          echo "$saida" | grep -q "Configuração ausente"
