@@ -160,7 +160,7 @@ As escolhas 1 e 2 são do criador (2026-11-24). As quatro têm ADR proposta, com
 - Se o job baixa a imagem pública do GHCR sem credencial, e se o Container Apps Job existe na região escolhida. O teste é o primeiro deploy, e a região o criador consulta com a CLI da Azure.
 - O valor máximo do timeout e das tentativas.
 - Se a API Go, fora da Azure, autentica no Cosmos por Entra com certificado (o teste que decide a [ADR-0014](../../adr/0014-leitura-dos-descontos-pela-api-go.md)), se as VMs da OCI conseguem sair para o login da Microsoft e para o Cosmos, e se o criador pode registrar aplicativos no tenant. Chave somente de leitura não é documentada nas páginas lidas, e a decisão não depende dela.
-- Quais credenciais o Terraform precisa para criar os recursos na Azure. Fica para uma ADR própria.
+- Quais credenciais o Terraform precisa para criar os recursos na Azure. Decidido na [ADR-0016](../../adr/0016-terraform-na-azure.md) (OIDC); os detalhes da credencial federada ainda falta verificar.
 - O mínimo de RU/s por contêiner, o nível de consistência padrão e a região do Cosmos.
 - Se o job escreve no Cosmos pela identidade gerenciada (o papel e o comando estão documentados, mas não foram testados).
 - Os limites do plano grátis do Groq (a página mostra só a tabela do plano Developer, que é de 30 req/min e 1 000 req/dia por modelo, e a do plano gratuito fica na conta) e as do Gemini (só aparecem no AI Studio). O Gemini grátis usa as entradas para melhorar os produtos do Google, o que é aceitável para texto público. Se o Groq treina com as entradas não está dito nas páginas lidas. O teto de chamadas por execução e o tratamento de 429 funcionam qualquer que seja o limite.

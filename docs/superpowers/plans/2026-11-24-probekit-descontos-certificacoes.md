@@ -58,8 +58,9 @@ backend/voucher-collector-python/
                       validate.py schema.py analyzer.py items.py store.py job.py
   tests/  (um arquivo por módulo) + fixtures/
 backend/api-service-golang/  voucher/ (snapshot, tipos, Cosmos)  handler/vouchers.go
-infra/terraform/azure/       (raiz própria, com estado próprio: Cosmos, Container Apps, identidades, orçamento)
-.github/workflows/           ci.yml (jobs Python e Docker), build-collector.yml, deploy-azure.yml,
+infra/terraform/azure/       (módulo chamado pelo main.tf da raiz, mesmo estado da OCI: Cosmos, Container Apps, identidades, orçamento)
+.github/workflows/           ci.yml (jobs Python, Shell e Docker), build-collector-python.yml,
+                             deploy-api-golang.yml (passa a planejar a Azure também),
                              rollback-collector.yml, check-collector-freshness.yml
 .github/dependabot.yml
 frontend/src/                lib/api.ts, lib/vouchers.ts, pages/Voucher.tsx,
@@ -77,9 +78,9 @@ T17 ─▶ T18 (só o contrato; testam com a API falsa)
 T14, T16, T18 ─▶ T19
 
 Workflows (Tasks 21 a 25):
-T4..T11 ─▶ T21 (job Python no CI)        T2 ─▶ T21 (valida também o Terraform do Azure)
+T4..T11 ─▶ T21 (jobs Python, Shell e Docker no CI)
 T21 ─▶ T12 (imagem, build e job Docker)
-T1, T2 ─▶ T22 (plan e apply do Azure) ─▶ T13 (o apply do job passa por ele)
+T1, T2 ─▶ T22 (o Deploy API passa a planejar a Azure) ─▶ T13 (o apply do job passa por ele)
 T13 ─▶ T23 (rollback)        T13, T16 ─▶ T25 (alerta de coleta parada)
 T24 (dependabot): sem dependência
 ```
@@ -94,7 +95,7 @@ As Tasks 15, 17 e 18 não esperam a nuvem: usam o contrato da ADR-0015 e uma fon
 
 **Files:** Create `docs/adr/0016-terraform-na-azure.md` (modelo de `docs/adr/0000-exemple-adr.md`).
 
-**Resultado:** decidir (a) como o workflow do GitHub se autentica na Azure para o Terraform (a [ADR-0014](../../adr/0014-leitura-dos-descontos-pela-api-go.md) deixou isso em aberto; a recomendação é OIDC, sem segredo guardado, com as IDs em variáveis do ambiente); (b) **uma raiz ou duas**: `infra/terraform/azure` com estado próprio (recomendado: a conta do Cosmos só aceita o free tier na criação, e o "Deploy API" também faz SSH nas VMs) ou um módulo da raiz atual; (c) a assinatura, o grupo de recursos e o alerta de orçamento; (d) **como a tag nova da imagem chega ao job**: variável do Terraform alterada por PR, `az containerapp job update` direto do build (e então o Terraform precisa de `ignore_changes` na imagem), ou o build disparando o `apply`; (e) **onde ficam as chaves do LLM**: passá-las ao Terraform como variável coloca o valor no **estado**, então o ADR confirma a criptografia e o acesso ao bucket do estado, ou escolhe outro caminho; (f) como o certificado do Entra da API Go chega às VMs (Task 16). As alternativas e o motivo da não escolha entram no ADR; só nomes de segredos, nunca valores.
+**Resultado:** decidir (a) como o workflow do GitHub se autentica na Azure para o Terraform (a [ADR-0014](../../adr/0014-leitura-dos-descontos-pela-api-go.md) deixou isso em aberto; a recomendação é OIDC, sem segredo guardado, com as IDs em variáveis do ambiente); (b) **uma raiz ou duas**: uma raiz própria com estado próprio, ou um módulo da raiz atual (decidido em 2026-11-29: **módulo**, o padrão do projeto; a raiz própria ficou nas alternativas da ADR); (c) a assinatura, o grupo de recursos e o alerta de orçamento; (d) **como a tag nova da imagem chega ao job**: variável do Terraform alterada por PR, `az containerapp job update` direto do build (e então o Terraform precisa de `ignore_changes` na imagem), ou o build disparando o `apply`; (e) **onde ficam as chaves do LLM**: passá-las ao Terraform como variável coloca o valor no **estado**, então o ADR confirma a criptografia e o acesso ao bucket do estado, ou escolhe outro caminho; (f) como o certificado do Entra da API Go chega às VMs (Task 16). As alternativas e o motivo da não escolha entram no ADR; só nomes de segredos, nunca valores.
 
 **Conferir:** `python3 .claude/skills/probekit-docs/scripts/check_links.py` sem links novos quebrados.
 
@@ -102,7 +103,7 @@ As Tasks 15, 17 e 18 não esperam a nuvem: usam o contrato da ADR-0015 e uma fon
 
 **Dono:** Criador · **Área:** infra, pipeline
 
-**Files:** Create `infra/terraform/azure/` (uma **raiz própria**, com `providers`, `backend` e estado próprios, se a ADR-0016 confirmar a recomendação). O workflow de `plan` e `apply` é a Task 22 e a validação no CI é a Task 21.
+**Files:** Create `infra/terraform/azure/` (um **módulo**, como `oci/` e `cloudflare/`: só recursos, variáveis e saídas); Modify `infra/terraform/main.tf` (o `azurerm` fixado, o `provider` com OIDC, as variáveis, o `module "azure"` e as saídas). O `plan` e o `apply` passam pelo `deploy-api-golang.yml` (Task 22). A validação no CI já existe: o job `Terraform` roda `fmt -recursive`, `init` e `validate` em `infra/terraform`, que inclui o módulo.
 
 **Resultado:** conta Cosmos DB for NoSQL **com free tier marcado na criação** (não dá para marcar depois), banco e contêiner `/pk` com throughput dentro de 1 000 RU/s (usar o mínimo que o portal aceitar), consistência Session, alerta de orçamento. As chaves da conta ficam ligadas por enquanto.
 
@@ -313,11 +314,11 @@ def main() -> int          # lê as variáveis de ambiente; 0 para ok e partial,
 
 **Dono:** Criador · **Área:** pipeline
 
-**Files:** Create `backend/voucher-collector-python/Dockerfile`, `.dockerignore`, `.github/workflows/build-collector.yml`; Modify `.github/workflows/ci.yml` (job `Docker`).
+**Files:** Create `backend/voucher-collector-python/Dockerfile`, `.dockerignore`, `.github/workflows/build-collector-python.yml`; Modify `.github/workflows/ci.yml` (job `Docker`).
 
 **Resultado:**
 - A imagem roda como usuário sem privilégios, sem segredo (nem `.env`) dentro, com as dependências do `pyproject.toml` (versões travadas) e o `sources.yaml` ao lado do pacote; o comando padrão é `python -m voucher_collector.job`.
-- `build-collector.yml`: roda só quando muda `backend/voucher-collector-python/**` (ou o próprio workflow) na `main`; **roda os testes antes de publicar**, como o `build-api-golang.yml`; publica no GHCR com tag pelo **SHA do commit**, nunca `latest`; `permissions: packages: write` **só no job que publica**; nenhum `pull_request_target`.
+- `build-collector-python.yml`: roda só quando muda `backend/voucher-collector-python/**` (ou o próprio workflow) na `main`; **roda os testes antes de publicar**, como o `build-api-golang.yml`; publica no GHCR com tag pelo **SHA do commit**, nunca `latest`; `permissions: packages: write` **só no job que publica**; nenhum `pull_request_target`.
 - CI: o job `Docker` do `ci.yml` faz o `docker build` **sem publicar**, em todo PR (sem filtro de pasta). O check `Docker` só entra na regra `protection-main` depois de ter rodado uma vez.
 - **Passo manual, uma vez:** o primeiro pacote publicado nasce **privado**. Torná-lo **público** é na página do pacote no GitHub (um workflow não consegue), e isso entra no `docs/runbook-vouchers.md`. Sem isso o Container Apps Job não baixa a imagem sem credencial.
 
@@ -327,7 +328,7 @@ def main() -> int          # lê as variáveis de ambiente; 0 para ok e partial,
 
 **Dono:** Criador · **Área:** infra
 
-**Files:** Modify `infra/terraform/azure/`. O `apply` passa pelo workflow da Task 22; a forma de a tag nova da imagem chegar ao job é a decisão (d) da ADR-0016.
+**Files:** Modify `infra/terraform/azure/` (o módulo). O `apply` passa pelo `deploy-api-golang.yml` (Task 22); a forma de a tag nova da imagem chegar ao job é a decisão (d) da ADR-0016.
 
 **Resultado:** ambiente Container Apps (Consumption), job `Schedule` com `0 * * * *`, 0,25 vCPU e 0,5 GiB, teto de tempo da réplica bem abaixo de 1 hora (sugestão: 900 s), limite de tentativas 1, imagem pelo SHA, as chaves do LLM **não** são _secrets_ do job: o coletor as lê do Infisical com a identidade gerenciada ([ADR-0016](../../adr/0016-terraform-na-azure.md)), e o job recebe só a configuração do Infisical (`INFISICAL_IDENTITY_ID`, `INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT`), as demais variáveis como configuração, identidade gerenciada com o papel _Data Contributor_ restrito ao contêiner, logs no destino padrão.
 
@@ -437,25 +438,25 @@ export function isSafeLink(url: string): boolean        // `isSafeUrl` e só htt
 - [ ] Ajustar o corte de `confidence` olhando itens `done` com valores próximos de 0,5.
 - [ ] Registrar na ADR-0015 (_Validação_, com data) o corte novo e o motivo.
 
-### Task 21: CI — job Python e validação do Terraform do Azure
+### Task 21: CI — jobs Python, Shell e Docker
 
 **Dono:** Criador · **Área:** pipeline
 
 **Files:** Modify `.github/workflows/ci.yml`; depois, a regra `protection-main` (feito no GitHub, não no repositório).
 
-**Resultado:** um job `Python` que roda em **todo** PR para a `main`, como `Go`, `Terraform` e `NPM` (sem filtro de pasta): instala `backend/voucher-collector-python` com `pip install -e ".[dev]"` e roda `ruff check` e `pytest`. O job `Terraform` passa a validar também a raiz `infra/terraform/azure` (`init -backend=false` e `validate`; o `fmt -recursive` já cobre as subpastas), quando a Task 2 existir.
+**Resultado:** um job `Python` que roda em **todo** PR para a `main`, como `Go`, `Terraform` e `NPM` (sem filtro de pasta): instala `backend/voucher-collector-python` com `pip install -e ".[dev]"` e roda `ruff check` e `pytest`. O job `Terraform` não muda: como a Azure é um módulo chamado pelo `main.tf` da raiz, o `fmt -recursive`, o `init -backend=false` e o `validate` já a cobrem.
 
 **Por que sem filtro de pasta:** a regra da `main` exige os checks pelo nome. Um check que não roda no PR deixa o merge esperando para sempre.
 
 **Conferir:** um PR de teste mostra os checks `Go`, `Terraform`, `NPM` e `Python`, todos passando, inclusive num PR que mexe só em `frontend/`. **Só depois** o check `Python` entra na regra `protection-main`.
 
-### Task 22: Workflow de plan e apply do Terraform na Azure
+### Task 22: Plan e apply da Azure no Deploy API
 
 **Dono:** Criador · **Área:** infra, pipeline
 
-**Files:** Create `.github/workflows/deploy-azure.yml`.
+**Files:** Modify `.github/workflows/deploy-api-golang.yml`.
 
-**Resultado:** um workflow só para `infra/terraform/azure` (não o `deploy-api-golang.yml`, que também faz SSH nas VMs). Mesmo desenho do atual: `plan` no ambiente `plan`, plano guardado **criptografado** como artefato, `apply` no ambiente `production` (com revisor) aplicando **exatamente** aquele plano. Entra na Azure como a ADR-0016 decidir (recomendado: OIDC). `permissions` mínimas, `concurrency` própria para dois `apply` não correrem juntos, nenhum `pull_request_target`.
+**Resultado:** como a Azure é um módulo da raiz (ADR-0016, decisão (b)), não há workflow novo: o `plan` e o `apply` existentes passam a incluir o módulo. Isso pede: o login na Azure por **OIDC** (o workflow já tem `id-token: write`) com as IDs de cliente, tenant e assinatura como variáveis do ambiente, as variáveis do módulo (`cosmos_account_name`, `budget_alert_email`, `collector_image`, `infisical_identity_id` e `infisical_project_id`) como `TF_VAR_*`, e o `apply` continua aplicando **exatamente** o plano guardado criptografado, no ambiente `production`. Nenhum segredo da Azure guardado no repositório, nenhum `pull_request_target`. Decidir também se os passos de SSH nas VMs, que vêm depois do `apply`, devem rodar quando só a Azure mudou.
 
 **Conferir:** o `plan` roda sem nenhum segredo da Azure guardado no repositório; o `apply` só começa depois da aprovação; rodar duas vezes seguidas sem mudança dá `No changes`; o artefato do plano some em 1 dia.
 
@@ -463,7 +464,7 @@ export function isSafeLink(url: string): boolean        // `isSafeUrl` e só htt
 
 **Dono:** Criador · **Área:** pipeline
 
-**Files:** Create `.github/workflows/rollback-collector.yml` (ou, se a ADR-0016 escolher a tag como variável do Terraform, uma entrada `workflow_dispatch` do `deploy-azure.yml`).
+**Files:** Create `.github/workflows/rollback-collector.yml` (ou, como a ADR-0016 escolheu a tag como variável do Terraform, voltar o SHA por um PR e rodar o `deploy-api-golang.yml`).
 
 **Resultado:** voltar o job para uma tag (SHA) anterior da imagem, no ambiente `production`, sem refazer o build. Segue o padrão dos `rollback-*` existentes (um job `check` e um `rollback`).
 
@@ -475,7 +476,7 @@ export function isSafeLink(url: string): boolean        // `isSafeUrl` e só htt
 
 **Files:** Create `.github/dependabot.yml`.
 
-**Resultado:** atualizações semanais para `pip` e `docker` (`/backend/voucher-collector-python`), `gomod` (`/backend/api-service-golang`), `npm` (`/frontend`), `github-actions` (`/`) e `terraform` (`/infra/terraform` e `/infra/terraform/azure`), cada um com limite baixo de PRs abertos. O coletor trava as versões com `==`; sem o bot elas envelhecem sem ninguém ver.
+**Resultado:** atualizações semanais para `pip` e `docker` (`/backend/voucher-collector-python`), `gomod` (`/backend/api-service-golang`), `npm` (`/frontend`), `github-actions` (`/`) e `terraform` (`/infra/terraform`, que já cobre o módulo `azure`), cada um com limite baixo de PRs abertos. O coletor trava as versões com `==`; sem o bot elas envelhecem sem ninguém ver.
 
 **Conferir:** a página _Insights → Dependency graph → Dependabot_ lista os seis ecossistemas; o CI roda nos PRs do bot.
 
