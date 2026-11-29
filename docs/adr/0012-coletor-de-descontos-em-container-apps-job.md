@@ -4,6 +4,8 @@
 
 Proposta (2026-11-24). A escolha é do criador, feita na conversa de 2026-11-24; o status passa a Aceita quando ele revisar este texto. Contexto e desenho no [spec dos descontos de certificações](../superpowers/specs/2026-11-24-probekit-descontos-certificacoes-design.md). O que falta confirmar está em _Validação_.
 
+Atualização (2026-11-29): o item _Segredos_ da decisão foi substituído pela [ADR-0016](./0016-terraform-na-azure.md): as chaves do Groq e do Gemini não são _secrets_ do job; o coletor as lê do Infisical ao iniciar, com a identidade gerenciada do job. As demais decisões desta ADR seguem.
+
 ## Contexto
 
 A página de descontos precisa de um coletor que, de hora em hora, leia feeds públicos, filtre, peça a um LLM os dados da promoção e grave o resultado. O Probekit não tem uma máquina disponível para rodar um serviço ligado o tempo todo, e a infraestrutura tem de caber no free tier.

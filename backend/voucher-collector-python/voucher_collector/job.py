@@ -9,7 +9,9 @@ documento `last_run`. `main` lê a configuração do ambiente e devolve o códig
     2  configuração ausente ou inválida
 
 Variáveis de ambiente: COSMOS_ENDPOINT, COSMOS_DATABASE, COSMOS_CONTAINER (obrigatórias);
-GROQ_API_KEY e GEMINI_API_KEY (pelo menos uma, salvo se MAX_LLM_CALLS=0); MAX_LLM_CALLS (padrão
+GROQ_API_KEY e GEMINI_API_KEY (pelo menos uma, salvo se MAX_LLM_CALLS=0; se não
+estiverem no ambiente, vêm do Infisical: INFISICAL_IDENTITY_ID, INFISICAL_PROJECT_ID e
+INFISICAL_ENVIRONMENT, ver llm_keys.py); MAX_LLM_CALLS (padrão
 40); SOURCES_FILE (padrão: o sources.yaml ao lado do pacote). Nenhum valor de segredo é impresso.
 """
 
@@ -30,6 +32,7 @@ from azure.identity import DefaultAzureCredential
 from voucher_collector.analyzer import CallBudget, Provider, analyze_post, build_providers
 from voucher_collector.dedup import deduplicate_batch
 from voucher_collector.items import apply_outcome, build_item, merge_existing
+from voucher_collector.llm_keys import KeysUnavailable, load_llm_keys
 from voucher_collector.models import NormalizedPost
 from voucher_collector.rss import collect
 from voucher_collector.scoring import THRESHOLD, score
@@ -163,6 +166,9 @@ async def _analyse_pending(
             break  # 429 ou teto: insistir só gasta cota; o resto fica para a próxima hora
 
 
+_INFISICAL_VARS = ("INFISICAL_IDENTITY_ID", "INFISICAL_PROJECT_ID", "INFISICAL_ENVIRONMENT")
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     env = os.environ
@@ -174,8 +180,10 @@ def main() -> int:
     except ValueError:
         print("MAX_LLM_CALLS precisa ser um número inteiro", file=sys.stderr)
         return 2
-    if max_llm_calls != 0 and not (env.get("GROQ_API_KEY") or env.get("GEMINI_API_KEY")):
-        missing.append("GROQ_API_KEY ou GEMINI_API_KEY")
+    has_keys = bool(env.get("GROQ_API_KEY") or env.get("GEMINI_API_KEY"))
+    has_infisical = all(env.get(n) for n in _INFISICAL_VARS)
+    if max_llm_calls != 0 and not (has_keys or has_infisical):
+        missing.append("GROQ_API_KEY ou GEMINI_API_KEY (ou " + ", ".join(_INFISICAL_VARS) + ")")
     if missing:
         # Só os NOMES das variáveis que faltam, nunca valor nenhum.
         print("Configuração ausente: " + ", ".join(missing), file=sys.stderr)
@@ -188,7 +196,9 @@ def main() -> int:
             env["COSMOS_CONTAINER"],
             DefaultAzureCredential(),
         )
-        providers, reasoner = build_providers(env.get("GROQ_API_KEY"), env.get("GEMINI_API_KEY"))
+        # Com MAX_LLM_CALLS=0 o job nem chama o LLM, então não busca chave nenhuma.
+        keys = asyncio.run(load_llm_keys(env)) if max_llm_calls != 0 else {}
+        providers, reasoner = build_providers(keys.get("GROQ_API_KEY"), keys.get("GEMINI_API_KEY"))
         sources = load_sources(env.get("SOURCES_FILE") or DEFAULT_SOURCES_FILE)
         summary = asyncio.run(
             run(
@@ -200,6 +210,10 @@ def main() -> int:
                 reasoner=reasoner,
             )
         )
+    except KeysUnavailable as exc:
+        # A mensagem só traz o passo que falhou, nomes de variáveis e o status HTTP.
+        print(f"Falha ao obter as chaves do LLM: {exc}", file=sys.stderr)
+        return 1
     except Exception as exc:
         # Só o tipo do erro: a mensagem de um erro de SDK pode trazer a chave ou o endereço.
         print(f"Falha na execução: {type(exc).__name__}", file=sys.stderr)

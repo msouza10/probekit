@@ -339,7 +339,10 @@ CONFIG = {
 
 @pytest.fixture
 def ambiente(monkeypatch):
-    for nome in ("COSMOS_ENDPOINT", "COSMOS_DATABASE", "COSMOS_CONTAINER", "GROQ_API_KEY", "GEMINI_API_KEY", "MAX_LLM_CALLS"):
+    for nome in (
+        "COSMOS_ENDPOINT", "COSMOS_DATABASE", "COSMOS_CONTAINER", "GROQ_API_KEY", "GEMINI_API_KEY",
+        "MAX_LLM_CALLS", "INFISICAL_IDENTITY_ID", "INFISICAL_PROJECT_ID", "INFISICAL_ENVIRONMENT",
+    ):
         monkeypatch.delenv(nome, raising=False)
 
     def definir(**variaveis):
@@ -438,3 +441,89 @@ def test_erro_inesperado_devolve_1_sem_vazar_segredo(ambiente, run_falso, capsys
     saida = capsys.readouterr()
     assert codigo == 1
     assert CONFIG["GROQ_API_KEY"] not in saida.out + saida.err
+
+
+# --- as chaves do LLM vêm do ambiente ou do Infisical ---------------------------------
+
+SEM_CHAVES = {k: v for k, v in CONFIG.items() if k not in ("GROQ_API_KEY", "GEMINI_API_KEY")}
+INFISICAL = {
+    "INFISICAL_IDENTITY_ID": "id-da-identidade",
+    "INFISICAL_PROJECT_ID": "id-do-projeto",
+    "INFISICAL_ENVIRONMENT": "coletor",
+}
+
+
+@pytest.fixture
+def providers_falsos(monkeypatch):
+    """Troca `build_providers` e guarda as chaves que ele recebeu."""
+    recebido: dict = {}
+
+    def falso(groq, gemini):
+        recebido["groq"], recebido["gemini"] = groq, gemini
+        return [], None
+
+    monkeypatch.setattr(job, "build_providers", falso)
+    return recebido
+
+
+def test_sem_chaves_e_sem_infisical_a_mensagem_aponta_tambem_a_configuracao_do_infisical(ambiente, capsys):
+    ambiente(**SEM_CHAVES)
+
+    codigo = main()
+
+    texto = capsys.readouterr().err
+    assert codigo == 2
+    assert "INFISICAL_IDENTITY_ID" in texto and "INFISICAL_PROJECT_ID" in texto and "INFISICAL_ENVIRONMENT" in texto
+
+
+def test_com_o_infisical_configurado_o_job_busca_as_chaves_la(ambiente, run_falso, providers_falsos, monkeypatch):
+    run_falso(resumo_com("ok"))
+    ambiente(**SEM_CHAVES, **INFISICAL)
+    chamadas = []
+
+    async def fake_load(env):
+        chamadas.append(env.get("INFISICAL_ENVIRONMENT"))
+        return {"GROQ_API_KEY": "vinda-do-infisical"}
+
+    monkeypatch.setattr(job, "load_llm_keys", fake_load)
+
+    assert main() == 0
+    assert chamadas == ["coletor"]
+    assert providers_falsos == {"groq": "vinda-do-infisical", "gemini": None}
+
+
+def test_chaves_no_ambiente_valem_e_nao_precisam_do_infisical(ambiente, run_falso, providers_falsos):
+    run_falso(resumo_com("ok"))
+    ambiente(**CONFIG)
+
+    assert main() == 0
+    assert providers_falsos["groq"] == CONFIG["GROQ_API_KEY"]
+
+
+def test_com_zero_chamadas_o_job_nem_pergunta_ao_infisical(ambiente, run_falso, providers_falsos, monkeypatch):
+    run_falso(resumo_com("ok"))
+    ambiente(**SEM_CHAVES, **INFISICAL, MAX_LLM_CALLS="0")
+
+    async def nao_deve_ser_chamada(env):
+        raise AssertionError("não devia buscar chaves com MAX_LLM_CALLS=0")
+
+    monkeypatch.setattr(job, "load_llm_keys", nao_deve_ser_chamada)
+
+    assert main() == 0
+    assert providers_falsos == {"groq": None, "gemini": None}
+
+
+def test_falha_ao_buscar_as_chaves_devolve_1_com_a_mensagem_segura(ambiente, run_falso, monkeypatch, capsys):
+    run_falso(resumo_com("ok"))
+    ambiente(**SEM_CHAVES, **INFISICAL)
+
+    async def falha(env):
+        raise job.KeysUnavailable("login no Infisical: HTTP 401")
+
+    monkeypatch.setattr(job, "load_llm_keys", falha)
+
+    codigo = main()
+
+    saida = capsys.readouterr()
+    assert codigo == 1
+    assert "login no Infisical: HTTP 401" in saida.err

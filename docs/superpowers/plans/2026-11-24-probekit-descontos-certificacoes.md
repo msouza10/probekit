@@ -329,7 +329,7 @@ def main() -> int          # lê as variáveis de ambiente; 0 para ok e partial,
 
 **Files:** Modify `infra/terraform/azure/`. O `apply` passa pelo workflow da Task 22; a forma de a tag nova da imagem chegar ao job é a decisão (d) da ADR-0016.
 
-**Resultado:** ambiente Container Apps (Consumption), job `Schedule` com `0 * * * *`, 0,25 vCPU e 0,5 GiB, teto de tempo da réplica bem abaixo de 1 hora (sugestão: 900 s), limite de tentativas 1, imagem pelo SHA, _secrets_ `GROQ_API_KEY` e `GEMINI_API_KEY` por `secretref`, as demais variáveis como configuração, identidade gerenciada com o papel _Data Contributor_ restrito ao contêiner, logs no destino padrão.
+**Resultado:** ambiente Container Apps (Consumption), job `Schedule` com `0 * * * *`, 0,25 vCPU e 0,5 GiB, teto de tempo da réplica bem abaixo de 1 hora (sugestão: 900 s), limite de tentativas 1, imagem pelo SHA, as chaves do LLM **não** são _secrets_ do job: o coletor as lê do Infisical com a identidade gerenciada ([ADR-0016](../../adr/0016-terraform-na-azure.md)), e o job recebe só a configuração do Infisical (`INFISICAL_IDENTITY_ID`, `INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT`), as demais variáveis como configuração, identidade gerenciada com o papel _Data Contributor_ restrito ao contêiner, logs no destino padrão.
 
 **Conferir:** o `plan` mostra só os recursos esperados; depois do `apply`, uma execução manual termina com sucesso; **a primeira execução prova**: o job baixa a imagem do GHCR sem credencial, escreve no Cosmos pela identidade e o Container Apps Job existe na região escolhida (as dúvidas da [ADR-0012](../../adr/0012-coletor-de-descontos-em-container-apps-job.md)).
 
