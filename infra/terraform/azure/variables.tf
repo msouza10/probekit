@@ -29,10 +29,15 @@ variable "budget_amount" {
   default = 5
 }
 
-# Imagem do coletor, sempre por SHA (nunca latest).
+# Imagem do coletor, sempre pelo SHA do commit de 40 caracteres (nunca latest).
 # Ex.: ghcr.io/msouza10/probekit-voucher-collector:<sha>
 variable "collector_image" {
   type = string
+
+  validation {
+    condition     = can(regex(":[0-9a-f]{40}$", var.collector_image))
+    error_message = "collector_image deve terminar em :<SHA do commit com 40 caracteres>; latest e tags soltas nao sao aceitas."
+  }
 }
 
 variable "collector_cron" {
