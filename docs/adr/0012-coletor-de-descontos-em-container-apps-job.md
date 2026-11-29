@@ -99,13 +99,12 @@ Verificado em 2026-11-24:
 - **Identidade gerenciada:** o job pode receber identidade gerenciada, e o token vem por `DefaultAzureCredential`, segundo a página de identidade gerenciada do Container Apps.
 - **Logs:** o destino padrão é um workspace do Log Analytics, com 5 GB por mês gratuitos no nível pay-as-you-go. Existe a opção `none`.
 
+Verificado em 2026-11-29, no primeiro deploy (detalhes na [ADR-0016](./0016-terraform-na-azure.md)): o job baixou a imagem pública do GHCR sem credencial, o Container Apps Job foi criado em Brazil South e a identidade gerenciada do job autenticou no Cosmos DB, com itens gravados (o criador conferiu no banco).
+
 **Falta confirmar:**
 
 - Se a franquia gratuita vale para jobs, e se alguma assinatura fica de fora. A documentação sugere que sim para jobs ("cobra os recursos alocados à réplica enquanto ela roda"), mas não afirma, e a página de serviços gratuitos não lista o Container Apps. A conferência é pela análise de custos da assinatura depois das primeiras execuções.
-- Se o job baixa a imagem pública do GHCR sem credencial. A documentação diz "qualquer registro público ou privado", sem citar o GHCR. O teste é o primeiro deploy.
-- Se o Container Apps Job existe na região escolhida (a página de preços lista o Brazil South, mas isso não é garantia de disponibilidade). Quem consulta é o criador, com a CLI da Azure logada.
 - O valor máximo do timeout e das tentativas (só os padrões foram confirmados).
-- Se a identidade gerenciada do job escreve no Cosmos DB na prática. A documentação do Cosmos confirma o papel e o comando de atribuição (ver ADR-0013), mas ninguém testou a combinação.
 - O tempo de uma execução real com o LLM e o consumo da franquia, a medir depois da primeira semana.
 
 ## Referências
