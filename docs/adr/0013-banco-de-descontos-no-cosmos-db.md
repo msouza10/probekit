@@ -92,15 +92,15 @@ Verificado em 2026-11-24, na documentação da Microsoft Learn:
 - **Throughput compartilhado:** até 1 000 RU/s e 25 contêineres grátis; a documentação recomenda configurar no contêiner.
 - **Go:** o SDK `azcosmos` tem exemplo com `DefaultAzureCredential` e com chave (`NewClientWithKey`).
 
+Verificado em 2026-11-29, no primeiro deploy (detalhes na [ADR-0016](./0016-terraform-na-azure.md)): a conta foi criada com o free tier marcado (a confirmação no portal fica com o criador), o contêiner aceitou 400 RU/s e a identidade gerenciada do job gravou itens, o que o criador conferiu no banco. O mínimo de RU/s que o Cosmos aceita não foi medido.
+
 **Falta confirmar:**
 
 - Se existe chave **somente de leitura** da conta. As páginas lidas não a documentam como recurso, apenas uma ação `readonlyKeys` aparece indiretamente. Se não existir, a API usa o papel _Data Reader_ por Entra.
 - Se a API Go, **fora da Azure**, autentica por Entra com um principal de serviço (segredo ou certificado). O exemplo da Microsoft usa `DefaultAzureCredential`, mas a página não diz de onde ele lê credenciais fora da Azure. Por isso a chave da conta fica ligada até esse teste passar.
-- O mínimo de RU/s por contêiner e se o portal aceita um valor baixo na conta com free tier.
 - O nível de consistência padrão de uma conta nova (por isso é declarado como Session).
-- Se o job escreve no Cosmos com a identidade gerenciada (o papel e o comando estão documentados, mas não foram testados).
 - Se o IP firewall é viável para o job: não confirmei se os endereços de saída do job são estáveis. A segurança principal é o Entra, e o firewall é uma camada adicional.
-- A latência e o custo de saída da leitura entre a OCI e a região escolhida. A região do Cosmos ainda não foi escolhida.
+- A latência e o custo de saída da leitura entre a OCI e a região escolhida. A região escolhida é Brazil South (`brazilsouth`), desde 2026-11-29.
 
 ## Referências
 

@@ -130,15 +130,22 @@ Verificado em 2026-11-29, na documentação do Infisical e da Microsoft Learn:
 - **Plano B:** o esquema do recurso de _job_ aceita _secrets_ com `keyVaultUrl` e `identity` (referência ao Key Vault por identidade gerenciada).
 - **Plano gratuito do Infisical:** o próprio Infisical diz que ele inclui as integrações, para até 5 identidades. As fontes divergem nos valores dos planos pagos.
 
-Verificado em 2026-11-29, numa cópia limpa: `terraform fmt -check`, `terraform init -backend=false` e `terraform validate` passam na raiz `infra/terraform/azure` (com o `azurerm` 5.15.0) e na raiz `infra/terraform`. Não houve `plan`, porque ainda não rodou com a credencial da Azure.
+Verificado em 2026-11-29, numa cópia limpa: `terraform fmt -check`, `terraform init -backend=false` e `terraform validate` passam na raiz `infra/terraform/azure` (com o `azurerm` 5.15.0) e na raiz `infra/terraform`.
+
+Verificado em 2026-11-29, no primeiro `plan` e `apply` pelo `deploy-collector-python.yml` e na primeira execução do job:
+
+- **Login do workflow por OIDC:** o `plan` e o `apply` entraram na Azure pela credencial federada dos ambientes `plan` e `production`, sem segredo guardado. O papel _Contributor_ na assinatura bastou para criar os 10 recursos, inclusive a atribuição de papel do Cosmos (que é do próprio Cosmos, não da Azure RBAC). O `apply` precisou de duas rodadas: a primeira criou 6 recursos e parou em dois erros (o `azurerm` 5 exige `logs_destination = "log-analytics"` no ambiente do Container Apps, e o provedor `Microsoft.ManagedIdentity` não estava registrado na assinatura); a segunda criou os 4 que faltavam, sem recriar nenhum.
+- **Imagem pública do GHCR:** o job baixou a imagem sem credencial.
+- **Identidade gerenciada em um job:** um Container Apps **Job** expõe `IDENTITY_ENDPOINT` e `IDENTITY_HEADER`. O SDK da Azure obteve o token no endereço local `/msi/token`, com a identidade de usuário indicada por `AZURE_CLIENT_ID`.
+- **Azure Auth do Infisical em um job:** o login foi aceito (a identidade registrou o último login por Azure Auth). A primeira leitura dos segredos falhou com `HTTP 404`, porque o job pedia `environment=development` e o **slug** do ambiente é `dev` (a API usa o slug, não o nome de exibição). Com o valor corrigido, o job leu as chaves.
+- **Cosmos pela identidade gerenciada:** o Cosmos respondeu `200` às chamadas com o token da identidade (papel de dados com escopo no contêiner). A execução terminou com código de saída 0, e o criador confirmou os itens gravados no banco.
 
 **Falta confirmar:**
 
-- Que o Azure Auth do Infisical funciona dentro de um **Container Apps Job**. A página do Infisical lista VMs, App Service, Functions e AKS, e não cita Container Apps. É o teste do criador: um comando que imprime só os **nomes** das chaves que o job conseguiu ler, nunca os valores. Se falhar, a mensagem diz em qual passo (token da Azure, login ou leitura).
-- Que um **job** (e não só um aplicativo) expõe `IDENTITY_ENDPOINT` e `IDENTITY_HEADER`. A página da Microsoft não diz.
+- Que a execução agendada seguinte (o cron de hora em hora) termina sem intervenção. A primeira execução agendada, anterior à correção do slug, falhou, como esperado.
+- Que a identidade de máquina do Infisical tem acesso restrito só ao ambiente do coletor. O ADR pede esse isolamento, e ele ainda precisa ser aplicado e conferido.
 - A página do Azure Auth do Infisical traz erros de cópia (um exemplo aponta para a rota do Google) e dois prazos de validade do token diferentes (2 horas e 30 dias). A API de referência é a fonte usada aqui.
 - Quantas identidades de máquina o plano atual do Infisical já usa, e o limite vigente.
-- Os detalhes da credencial federada por OIDC (assunto por ambiente, papéis mínimos, inclusive o de atribuir papéis ao job) serão verificados ao escrever o workflow de `plan` e `apply`.
 
 ## Referências
 
