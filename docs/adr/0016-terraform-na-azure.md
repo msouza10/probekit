@@ -4,7 +4,7 @@
 
 Proposta (2026-11-29). As escolhas de (a), (b), (d) e (e) são do criador, feitas na conversa de 2026-11-29; o status passa a Aceita quando ele revisar este texto. Os itens (c) e (f) ficam fora desta ADR (ver _Fora desta ADR_). Contexto e desenho no [spec dos descontos de certificações](../superpowers/specs/2026-11-24-probekit-descontos-certificacoes-design.md). O que falta confirmar está em _Validação_.
 
-Atualização (2026-11-29, antes da aceitação): a decisão (b) foi trocada. A recomendação inicial era uma raiz de Terraform própria; o criador escolheu o padrão que o projeto já usa, o **módulo da raiz atual**. A raiz própria passou para as _Alternativas_.
+Atualização (2026-11-29, antes da aceitação): a decisão (b) é a **raiz própria**. O criador chegou a escolher o módulo da raiz atual (o padrão do projeto), mas voltou à raiz própria no mesmo dia porque quer pipelines de deploy separados: um módulo compartilha o estado e o `apply` com a OCI e a Cloudflare, então dois workflows sobre ele planejariam os três.
 
 Esta ADR **substitui um item da [ADR-0012](./0012-coletor-de-descontos-em-container-apps-job.md)**: o item _Segredos_ (chaves do Groq e do Gemini como _secrets_ do job, lidos por `secretref`). As demais decisões da 0012 seguem valendo.
 
@@ -32,15 +32,14 @@ O que as ADRs anteriores já estabelecem e pesa aqui:
 
 O workflow do GitHub se autentica na Azure por **federação OIDC**, sem segredo guardado. O repositório cita só os **identificadores** (cliente, tenant e assinatura), que não são segredos e ficam em variáveis do ambiente do GitHub. A credencial federada vale só para este repositório e para os ambientes do workflow (o `plan`, sem aprovação, e o `production`, com revisor), como no _Deploy_ da OCI.
 
-### (b) Um módulo da raiz atual: `infra/terraform/azure`
+### (b) Uma raiz de Terraform própria: `infra/terraform/azure`
 
-Os recursos da Azure ficam em `infra/terraform/azure`, chamados pelo `main.tf` de `infra/terraform` por `module "azure"`, como já acontece com `oci/` e `cloudflare/`. O provedor `azurerm` (versão fixada), o `provider` e o backend ficam na raiz, e o **estado é o mesmo** da OCI e da Cloudflare. O módulo tem só recursos, variáveis e saídas. Os motivos:
+O Terraform da Azure fica em `infra/terraform/azure`, com **provedor, backend e estado próprios** (a mesma conta de armazenamento do estado da OCI, com outra chave), separado da raiz atual, e com um workflow próprio, o `deploy-collector-python.yml`. Os motivos:
 
-- Segue o padrão que o projeto já usa: cada serviço é um módulo, e provedores, variáveis e saídas ficam num lugar só.
-- Um só `plan` e um só `apply`. O workflow "Deploy API" já tem o `plan` no ambiente `plan`, o plano criptografado, o `apply` no `production` com revisor e o login por OIDC (`id-token: write`).
-- Um só estado para proteger e conferir.
-
-O que isso custa está em _Consequências_.
+- O criador quer pipelines de deploy separados. Com o mesmo estado, qualquer workflow na raiz planeja e aplica os três provedores; só um estado próprio separa de verdade.
+- O free tier do Cosmos só vale na criação, e um erro de ordem nessa conta é caro de desfazer. Isolar o estado evita que um `plan` da OCI toque nela.
+- O "Deploy API" atual faz SSH nas VMs. Um `plan` da Azure no mesmo fluxo misturaria duas infraestruturas com ritmos e riscos diferentes.
+- O revisor de um `apply` olha uma coisa de cada vez.
 
 ### (d) A tag nova da imagem chega ao job por variável do Terraform, alterada em PR
 
@@ -66,11 +65,11 @@ Um _client secret_ do Entra como secret do ambiente do GitHub.
 
 **Motivo da não escolha:** é um segredo que expira, precisa de rotação e fica num repositório público. A federação OIDC elimina o segredo.
 
-### Uma raiz própria, com provedor, backend e estado próprios (para b)
+### Um módulo da raiz atual (para b)
 
-`infra/terraform/azure` como uma raiz independente, com um `deploy-azure.yml` só para ela. Era a recomendação inicial.
+Os recursos da Azure como mais um módulo do `main.tf` de `infra/terraform`, como `oci/` e `cloudflare/`, no mesmo estado e no mesmo workflow.
 
-**Motivo da não escolha:** o criador prefere o padrão do projeto, em que cada serviço é um módulo da raiz. O que a raiz própria daria é isolamento: um `plan` da Azure sem tocar a OCI, um revisor olhando uma coisa de cada vez e a conta do Cosmos (free tier só na criação) num estado separado. Como esse risco fica, a conta tem `prevent_destroy` no código.
+**Motivo da não escolha:** segue o padrão do projeto e é mais simples de começar, mas acopla os estados e os fluxos de `apply`: o criador quer o deploy da Azure separado do da API, e dois workflows sobre a mesma raiz planejariam os três provedores (separar com `-target` é desaconselhado pelo Terraform). A conta do Cosmos também merece um `plan` isolado.
 
 ### `az containerapp job update` direto do build (para d)
 
@@ -107,13 +106,12 @@ O workflow lê o Infisical e grava o segredo no job com `az containerapp job sec
 - Nenhum segredo de credencial no repositório nem no GitHub: o workflow usa OIDC, e o job usa a sua identidade gerenciada.
 - As chaves do LLM existem em um único lugar, o Infisical. Trocar uma chave é mudar nele, sem `apply` nem PR.
 - O `apply` continua revisado e aprovado no `production`, e o estado declarado do job é o real.
-- Um padrão só para os três provedores: um `plan` e um `apply` revisados, e um estado.
+- O estado da Azure é isolado do da OCI, e o deploy da Azure é separado do da API: um erro de um lado não trava o outro.
 
 ### Negativas
 
-- **O estado e o `apply` são compartilhados com a OCI e a Cloudflare.** O revisor lê os três no mesmo `plan`, e um erro de OCI ou de Cloudflare no plano trava também uma mudança do coletor. Para a conta do Cosmos (free tier só na criação), o `prevent_destroy` faz um `plan` que a recriaria falhar em vez de apagar o histórico.
-- O `apply` do "Deploy API" é seguido dos passos de SSH nas VMs. Uma mudança só da Azure também passa por eles (a conferir no workflow).
-- O `plan` passa a precisar da credencial da Azure e das variáveis do módulo (`cosmos_account_name`, `budget_alert_email`, `collector_image`, `infisical_identity_id` e `infisical_project_id`), como variáveis do ambiente do GitHub.
+- **Mais um workflow e mais um estado para manter**, com o mesmo desenho do "Deploy API" (`plan` no ambiente `plan`, plano criptografado, `apply` no `production`).
+- O padrão do projeto (cada serviço como módulo da raiz) não vale para a Azure, que passa a ter provedor e backend próprios.
 - **O job depende do Infisical a cada hora.** Se ele estiver fora do ar, a coleta daquela hora não roda (a execução seguinte tenta de novo, e o plano do Infisical é externo ao projeto).
 - **A forma de autenticar não foi confirmada num Container Apps Job** (ver _Validação_). Se falhar, o plano B acrescenta o Key Vault.
 - Uma versão nova do coletor exige um PR e um `apply` revisados, mais cerimônia do que atualizar o job direto.
@@ -131,7 +129,7 @@ Verificado em 2026-11-29, na documentação do Infisical e da Microsoft Learn:
 - **Plano B:** o esquema do recurso de _job_ aceita _secrets_ com `keyVaultUrl` e `identity` (referência ao Key Vault por identidade gerenciada).
 - **Plano gratuito do Infisical:** o próprio Infisical diz que ele inclui as integrações, para até 5 identidades. As fontes divergem nos valores dos planos pagos.
 
-Verificado em 2026-11-29, numa cópia limpa de `infra/terraform`: `terraform fmt -check`, `terraform init -backend=false` e `terraform validate` passam com o módulo `azure` chamado pela raiz e o `azurerm` 5.15.0. Não houve `plan`, porque falta a credencial da Azure.
+Verificado em 2026-11-29, numa cópia limpa: `terraform fmt -check`, `terraform init -backend=false` e `terraform validate` passam na raiz `infra/terraform/azure` (com o `azurerm` 5.15.0) e na raiz `infra/terraform`. Não houve `plan`, porque ainda não rodou com a credencial da Azure.
 
 **Falta confirmar:**
 
