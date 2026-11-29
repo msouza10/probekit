@@ -128,8 +128,8 @@ jobs:
       - name: Run Python linters
         run: ruff check .
         working-directory: ./backend/voucher-collector-python
-    
-    shell:
+
+  shell:
     name: Shell
     runs-on: ubuntu-latest
     timeout-minutes: 5
