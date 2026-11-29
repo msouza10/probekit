@@ -1,0 +1,100 @@
+name: Build Collector Python
+
+# Publica a imagem do coletor no GHCR. Roda só na main, e só quando muda o coletor
+# (ou este arquivo). A verificação em PR (build + teste de fumaça, sem publicar) é o
+# job `Docker` do ci.yml.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/voucher-collector-python/**"
+      - ".github/workflows/build-collector-python.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-collector-python
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        working-directory: backend/voucher-collector-python
+        run: pip install -e ".[dev]"
+
+      - name: Run Python tests
+        working-directory: backend/voucher-collector-python
+        run: pytest
+
+  publish:
+    name: Publish image
+    needs: tests
+    # O disparo manual também passa por aqui: só a main publica.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # A permissão de escrever pacotes fica só neste job.
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # O nome da imagem no GHCR precisa estar em minúsculas. A tag é o SHA do commit,
+      # nunca `latest`.
+      - name: Set image reference
+        id: image
+        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/probekit-voucher-collector:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          docker build -t "$IMAGE" backend/voucher-collector-python
+          docker image ls "$IMAGE"
+
+      # Sem nenhuma variável o job tem que sair com código 2 e dizer o que falta. Um
+      # build sem erro não prova que a imagem funciona: este passo prova.
+      - name: Smoke test
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          codigo=0
+          saida=$(docker run --rm "$IMAGE" 2>&1) || codigo=$?
+          echo "$saida"
+          if [ "$codigo" -ne 2 ]; then
+            echo "::error::a imagem devia sair com código 2 sem variáveis, mas saiu com $codigo"
+            exit 1
+          fi
+          echo "$saida" | grep -q "Configuração ausente"
+
+      - name: Log in to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # O primeiro pacote publicado nasce PRIVADO. Torná-lo público é um passo manual,
+      # na página do pacote no GitHub: sem isso o Container Apps Job não baixa a imagem.
+      - name: Push image
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: docker push "$IMAGE"
