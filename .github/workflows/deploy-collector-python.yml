@@ -25,9 +25,9 @@ jobs:
       run:
         working-directory: infra/terraform/azure
     env:
-      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_cosmos_account_name: ${{ vars.COSMOS_ACCOUNT_NAME }}
       TF_VAR_collector_image: ${{ vars.COLLECTOR_IMAGE }}
       TF_VAR_infisical_identity_id: ${{ vars.COLLECTOR_INFISICAL_IDENTITY_ID }}
@@ -106,9 +106,9 @@ jobs:
         working-directory: infra/terraform/azure
     # O plano guardado já carrega as variáveis; o apply só precisa falar com a Azure.
     env:
-      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
