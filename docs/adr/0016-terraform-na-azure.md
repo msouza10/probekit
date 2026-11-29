@@ -41,9 +41,9 @@ O Terraform da Azure fica em `infra/terraform/azure`, com **provedor, backend e 
 - O "Deploy API" atual faz SSH nas VMs. Um `plan` da Azure no mesmo fluxo misturaria duas infraestruturas com ritmos e riscos diferentes.
 - O revisor de um `apply` olha uma coisa de cada vez.
 
-### (d) A tag nova da imagem chega ao job por variável do Terraform, alterada em PR
+### (d) A tag nova da imagem chega ao job por uma variável do ambiente `plan` do GitHub
 
-A imagem do coletor é referenciada **pelo SHA**, numa variável do Terraform. Uma versão nova é um PR que muda essa variável: o `plan` mostra a troca, um revisor aprova no ambiente `production` e o `apply` a aplica. O estado declarado e o estado real do job nunca divergem.
+A imagem do coletor é referenciada **pelo SHA**, numa variável do Terraform (`collector_image`) que o workflow preenche a partir da variável `COLLECTOR_IMAGE` do ambiente `plan` do GitHub. O Terraform recusa qualquer valor que não termine no SHA de 40 caracteres (nunca `latest`). Uma versão nova é: quem aprova edita a variável com o SHA novo e dispara o `deploy-collector-python.yml`; o `plan` mostra a troca, um revisor aprova no ambiente `production` e o `apply` a aplica. O estado declarado e o estado real do job nunca divergem.
 
 ### (e) As chaves do LLM ficam no Infisical e o job as lê ao iniciar
 
@@ -114,7 +114,8 @@ O workflow lê o Infisical e grava o segredo no job com `az containerapp job sec
 - O padrão do projeto (cada serviço como módulo da raiz) não vale para a Azure, que passa a ter provedor e backend próprios.
 - **O job depende do Infisical a cada hora.** Se ele estiver fora do ar, a coleta daquela hora não roda (a execução seguinte tenta de novo, e o plano do Infisical é externo ao projeto).
 - **A forma de autenticar não foi confirmada num Container Apps Job** (ver _Validação_). Se falhar, o plano B acrescenta o Key Vault.
-- Uma versão nova do coletor exige um PR e um `apply` revisados, mais cerimônia do que atualizar o job direto.
+- Uma versão nova do coletor exige editar a variável, um `plan` e um `apply` revisados, mais cerimônia do que atualizar o job direto.
+- A troca do SHA numa variável do GitHub **não fica registrada no Git**, ao contrário de um PR: o histórico está só nas execuções do workflow. Quem edita a variável precisa ter acesso de administrador ao repositório.
 - Uma identidade de máquina a mais no Infisical, e o plano gratuito limita o número de identidades (as fontes consultadas divergem sobre o limite).
 - O estado da Azure pode conter atributos sensíveis das contas (por exemplo, as chaves do Cosmos enquanto estiverem ligadas). O bucket do estado precisa de acesso restrito e criptografia, como já exige o estado da OCI.
 

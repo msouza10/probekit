@@ -463,7 +463,7 @@ export function isSafeLink(url: string): boolean        // `isSafeUrl` e só htt
 
 **Dono:** Criador · **Área:** pipeline
 
-**Files:** Create `.github/workflows/rollback-collector.yml` (ou, como a ADR-0016 escolheu a tag como variável do Terraform, voltar o SHA por um PR e rodar o `deploy-collector-python.yml`).
+**Files:** Create `.github/workflows/rollback-collector.yml` (ou, como a ADR-0016 escolheu a tag como variável do Terraform, voltar o SHA na variável `COLLECTOR_IMAGE` do ambiente `plan` e rodar o `deploy-collector-python.yml`).
 
 **Resultado:** voltar o job para uma tag (SHA) anterior da imagem, no ambiente `production`, sem refazer o build. Segue o padrão dos `rollback-*` existentes (um job `check` e um `rollback`).
 
