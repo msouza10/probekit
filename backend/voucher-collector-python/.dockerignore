@@ -1,0 +1,31 @@
+# O que NÃO vai para o contexto do `docker build`. Menos arquivos enviados ao
+# Docker deixa o build mais rápido, a imagem menor e sem segredo por engano.
+# Os padrões valem a partir desta pasta; `**/` casa em qualquer profundidade.
+
+# Segredos e ambiente local: nada disso pode ir para dentro da imagem.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+
+# Python local: caches, ambientes virtuais e o que o `pip install -e` gera.
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+**/.venv
+**/venv
+**/.pytest_cache
+**/.ruff_cache
+
+# Testes: a imagem só executa o job, não roda a suíte.
+tests/
+
+# Git e os próprios arquivos do Docker.
+.git
+.gitignore
+Dockerfile
+.dockerignore
+
+# THIRD_PARTY/ NÃO é ignorado de propósito: tem a licença do VoucherBot
+# (Apache-2.0), que precisa acompanhar a imagem quando ela é distribuída
+# (o pacote no GHCR é público). Ver THIRD_PARTY/README.md.

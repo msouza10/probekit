@@ -13,7 +13,7 @@ if [ -z "$last_tag" ]; then
     exit 0
 fi
 
-IFS='.' read -r major minor patch <<< "${last_tag#${TAG_PREFIX}-}"
+IFS='.' read -r major minor patch <<< "${last_tag#"${TAG_PREFIX}"-}"
 
 changes=$(git log "${last_tag}..HEAD" \
     --format='%B' -- \

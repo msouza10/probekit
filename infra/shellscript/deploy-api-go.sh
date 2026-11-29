@@ -86,6 +86,7 @@ install_dependencies() {
         return 0
     fi
 
+    # shellcheck disable=SC1091  # arquivo do sistema da VM, nao existe no repo
     . /etc/os-release
     if [ "$ID" != "ubuntu" ]; then
         log "SO nao suportado: $ID"
