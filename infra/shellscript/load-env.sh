@@ -11,6 +11,7 @@ _default_key="$_dir/../ssh/probekit-oci.pem"
 
 if [ ! -f "$_tfvars" ]; then
   echo "arquivo nao encontrado: $_tfvars" >&2
+  # shellcheck disable=SC2317  # "return" vale se for source; "exit" se for executado
   return 1 2>/dev/null || exit 1
 fi
 
@@ -36,7 +37,8 @@ done < "$_tfvars"
 
 # Caminho do .pem: usa o do tfvars (private_key_path) se existir, senao o padrao.
 if [ -z "${TF_VAR_private_key_path:-}" ]; then
-  export TF_VAR_private_key_path="$(cd "$(dirname "$_default_key")" 2>/dev/null && pwd)/$(basename "$_default_key")"
+  TF_VAR_private_key_path="$(cd "$(dirname "$_default_key")" 2>/dev/null && pwd)/$(basename "$_default_key")"
+  export TF_VAR_private_key_path
 fi
 
 if [ ! -f "$TF_VAR_private_key_path" ]; then

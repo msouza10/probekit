@@ -102,4 +102,47 @@ jobs:
       - name: Run npm tests
         working-directory: ./frontend
         run: npm test
+
+  python:
+    name: Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+        working-directory: ./backend/voucher-collector-python
+
+      - name: Run Python tests
+        run: pytest
+        working-directory: ./backend/voucher-collector-python
         
+      - name: Run Python linters
+        run: ruff check .
+        working-directory: ./backend/voucher-collector-python
+    
+    shell:
+    name: Shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Bash syntax check
+        run: |
+          for f in infra/shellscript/*.sh; do
+            bash -n "$f"
+          done
+
+      - name: ShellCheck
+        run: shellcheck infra/shellscript/*.sh
