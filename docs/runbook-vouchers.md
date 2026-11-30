@@ -33,7 +33,7 @@ Cada passo diz de quem é. Os que mexem em credencial ou em produção são do c
    - Variables: `COSMOS_DATABASE` e `COSMOS_CONTAINER`.
 5. **Rode o "Deploy API".** O passo "Write voucher settings and Entra certificate to VMs" envia os dois arquivos às VMs; se faltar algum dos valores, ele diz qual e sai sem erro. O script instala a configuração e o certificado com permissão `0600` e acrescenta à configuração o caminho do certificado.
 6. **Confira** (seção 3). Na primeira rodada, o arquivo aparece em até 5 minutos.
-7. **Cloudflare:** rode o experimento do `s-maxage` (ADR-0017, _Validação_), apague as regras de cache de teste do painel e aplique a regra do Terraform (`infra/terraform/cloudflare/cache.tf`). O token da Cloudflare do Terraform precisa da permissão de editar regras de cache da zona.
+7. **Cloudflare:** rode o experimento do `s-maxage` (ADR-0017, _Validação_). A regra de cache definitiva já está no repositório (`infra/terraform/cloudflare/cache.tf`) e só passa a valer no `apply`: a zona aceita um ruleset por fase, então apague as regras de teste feitas à mão no painel **imediatamente antes** do `apply`, e só confira o `MISS` seguido de `HIT` depois dele. O token da Cloudflare do Terraform precisa da permissão de editar regras de cache da zona.
 8. **Ligue o site:** crie a variável do repositório `VITE_ENABLE_VOUCHERS` com o valor `true` e rode o _Deploy Frontend_ (o próximo agendado também a lê). Só então a página, o item do menu e o destaque da Home vão ao ar.
 9. **Atualize** `docs/architecture/arch.md` e a página de arquitetura do site, que descrevem o que está no ar hoje, e registre a data e a evidência na _Validação_ do ADR-0017.
 
