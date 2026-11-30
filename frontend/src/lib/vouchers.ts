@@ -74,9 +74,9 @@ export function formatDayMonth(isoDay: string): string {
   return match ? `${match[2]}/${match[1]}` : isoDay
 }
 
-/** "Até 30/11", "Terminou em 30/11" ou "Sem data de término". */
+/** "Até 30/11", "Terminou em 30/11" ou "Por tempo indeterminado". */
 export function deadlineText(item: VoucherItem, ended: boolean): string {
-  if (!item.end_date) return "Sem data de término"
+  if (!item.end_date) return "Por tempo indeterminado"
   return `${ended ? "Terminou em" : "Até"} ${formatDayMonth(item.end_date)}`
 }
 

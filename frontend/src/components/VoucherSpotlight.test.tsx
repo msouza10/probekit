@@ -82,7 +82,10 @@ describe("VoucherSpotlight", () => {
   it("sem data de término, não mostra contagem mas o voucher aparece", () => {
     renderSecao({ end_date: null })
 
-    expect(within(regiao()).queryByText(/faltam|termina/)).toBeNull()
+    // "termina hoje" e "termina amanhã" são a contagem; "indeterminado" também tem "termina".
+    expect(
+      within(regiao()).queryByText(/faltam|termina (hoje|amanhã)/),
+    ).toBeNull()
   })
 
   it("um título com HTML aparece como texto", () => {

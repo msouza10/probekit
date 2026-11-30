@@ -25,6 +25,7 @@ import pytest
 from helpers import ProvedorFalso, json_do_llm
 
 from voucher_collector.analyzer import (
+    SYSTEM_PROMPT,
     AnalysisOutcome,
     CallBudget,
     RateLimitError,
@@ -280,3 +281,32 @@ def test_outcome_guarda_so_os_quatro_campos():
     saida = AnalysisOutcome(kind="deferred", error_code="budget")
 
     assert (saida.kind, saida.result, saida.model, saida.error_code) == ("deferred", None, None, "budget")
+
+
+# --- a data de publicação ajuda o modelo a achar o fim da promoção ----------
+
+
+def test_a_data_de_publicacao_vai_na_mensagem_do_usuario_e_nao_na_instrucao():
+    p = ProvedorFalso("m", json_do_llm())
+
+    analisar([p], published_at="2026-10-05T12:00:00Z")
+
+    system, user = p.chamadas[0]
+    assert "Published: 2026-10-05" in user  # só o dia: o modelo não precisa da hora
+    assert "2026-10-05" not in system
+
+
+def test_sem_data_de_publicacao_a_mensagem_avisa_que_ela_e_desconhecida():
+    p = ProvedorFalso("m", json_do_llm())
+
+    analisar([p])
+
+    assert "Published: unknown" in p.chamadas[0][1]
+
+
+def test_a_instrucao_pede_o_ultimo_dia_do_periodo_e_null_quando_nao_ha_fim():
+    # Não testa o modelo (isso exige chamar o LLM de verdade): garante que as duas
+    # regras novas não somem do prompt sem alguém notar.
+    assert "last day of that period" in SYSTEM_PROMPT
+    assert "Published" in SYSTEM_PROMPT
+    assert "open-ended" in SYSTEM_PROMPT

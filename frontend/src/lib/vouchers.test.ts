@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { VoucherItem } from "./api"
-import { isEnded, isSafeLink, pickBannerItem } from "./vouchers"
+import { deadlineText, isEnded, isSafeLink, pickBannerItem } from "./vouchers"
 
 /*
  * Funções puras da página /voucher e do aviso da Home.
@@ -47,6 +47,23 @@ describe("isEnded", () => {
 
   it("sem data de término nunca está encerrada", () => {
     expect(isEnded(item({ end_date: null }), new Date(2030, 0, 1))).toBe(false)
+  })
+})
+
+describe("deadlineText", () => {
+  it("com data de término diz até quando, ou quando terminou", () => {
+    expect(deadlineText(item({ end_date: "2026-11-30" }), false)).toBe(
+      "Até 30/11",
+    )
+    expect(deadlineText(item({ end_date: "2026-11-30" }), true)).toBe(
+      "Terminou em 30/11",
+    )
+  })
+
+  it("sem data de término diz que o período é indeterminado", () => {
+    expect(deadlineText(item({ end_date: null }), false)).toBe(
+      "Por tempo indeterminado",
+    )
   })
 })
 
