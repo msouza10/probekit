@@ -7,6 +7,7 @@
  */
 
 import { articlePath, articles, type ArticleMeta } from "./articles"
+import { vouchersEnabled } from "./features"
 
 export const SITE_URL = "https://probekit.cc"
 export const SITE_NAME = "Probekit"
@@ -195,12 +196,22 @@ const withBreadcrumb = (meta: PageMeta): PageMeta =>
  * As páginas do site: as fixas e, só quando há artigos, a lista e uma página
  * por artigo (a seção de artigos não existe sem artigo).
  */
-export function buildPages(list: ArticleMeta[]): Record<string, PageMeta> {
+export function buildPages(
+  list: ArticleMeta[],
+  { vouchers = vouchersEnabled() }: { vouchers?: boolean } = {},
+): Record<string, PageMeta> {
+  // A página de vouchers só entra no sitemap e na pré-renderização quando a
+  // flag está ligada (ver `features.ts`).
+  const base: Record<string, PageMeta> = Object.fromEntries(
+    Object.entries(fixedPages).filter(
+      ([path]) => vouchers || path !== "/voucher",
+    ),
+  )
   const all: Record<string, PageMeta> =
     list.length === 0
-      ? { ...fixedPages }
+      ? { ...base }
       : {
-          ...fixedPages,
+          ...base,
           "/artigos": {
             title: `Artigos · ${SITE_NAME}`,
             description: "Textos do Probekit, do mais novo para o mais antigo.",

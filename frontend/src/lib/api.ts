@@ -186,6 +186,19 @@ export async function getVouchers(
       } as ApiError
     }
 
+    // Um `200` que não é a lista (uma rota que ainda não existe, um proxy, uma
+    // resposta de outra coisa) é erro, e não uma lista vazia.
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !Array.isArray((data as { items?: unknown }).items)
+    ) {
+      throw {
+        error: "A API respondeu em um formato inesperado",
+        code: "invalid_response",
+      } as ApiError
+    }
+
     return data as VouchersResponse
   } catch (err: unknown) {
     if (typeof err === "object" && err !== null && "code" in err) {
