@@ -58,3 +58,16 @@ variable "infisical_environment" {
   type    = string
   default = "prod"
 }
+
+# Object ID do principal de serviço do Entra que a API Go (na OCI) usa para LER o Cosmos
+# (ADR-0014). É o Object ID do principal de serviço, não o Application (client) ID.
+# Vazio (o padrão), nenhum papel é criado e o `plan` não muda.
+variable "api_reader_principal_id" {
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.api_reader_principal_id == "" || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.api_reader_principal_id))
+    error_message = "api_reader_principal_id deve ficar vazio ou ser um GUID em minusculas (o Object ID do principal de servico)."
+  }
+}

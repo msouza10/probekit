@@ -34,6 +34,8 @@ jobs:
       TF_VAR_infisical_project_id: ${{ vars.COLLECTOR_INFISICAL_PROJECT_ID }}
       TF_VAR_infisical_environment: ${{ vars.COLLECTOR_INFISICAL_ENVIRONMENT }}
       TF_VAR_budget_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
+      # Object ID do principal de serviço que a API lê o Cosmos. Vazia, nenhum papel é criado.
+      TF_VAR_api_reader_principal_id: ${{ vars.API_READER_PRINCIPAL_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
