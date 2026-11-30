@@ -3,12 +3,16 @@ package main
 import (
 	"api-service-golang/handler"
 	"api-service-golang/utils"
+	"api-service-golang/voucher"
+	"context"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"strconv"
 	"time"
+
+	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 )
 
 var version = "dev"
@@ -105,6 +109,7 @@ func main() {
 		// O CORS público fica por fora do limitador, para o `429` também levá-lo.
 		http.Handle("/api/vouchers", handler.PublicCORS(rateLimited(utils.NewRateLimiter())(handler.Vouchers(voucherFile, sMaxAge))))
 		log.Printf("vouchers endpoint - /api/vouchers (s-maxage %s)", sMaxAge)
+		startVoucherRefresher(voucherFile)
 	} else {
 		log.Println("vouchers endpoint desligado: VOUCHERS_FILE vazio")
 	}
@@ -124,6 +129,37 @@ func main() {
 	if err := http.ListenAndServeTLS(addr, certFile, keyFile, cors); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// startVoucherRefresher inicia a rotina que mantém o arquivo dos vouchers em dia, se o
+// Cosmos estiver configurado (ADR-0017): a cada 5 minutos lê o `last_run` e só regrava
+// o arquivo quando há coleta nova. A credencial é um principal de serviço do Entra com
+// certificado (ADR-0014), lida do ambiente: AZURE_TENANT_ID, AZURE_CLIENT_ID e
+// AZURE_CLIENT_CERTIFICATE_PATH. Sem a configuração, ou com uma credencial que não
+// funciona, a API segue de pé e a rota serve o arquivo que houver.
+func startVoucherRefresher(path string) {
+	endpoint := os.Getenv("COSMOS_ENDPOINT")
+	database := os.Getenv("COSMOS_DATABASE")
+	container := os.Getenv("COSMOS_CONTAINER")
+	if endpoint == "" || database == "" || container == "" {
+		log.Println("vouchers: COSMOS_ENDPOINT, COSMOS_DATABASE e COSMOS_CONTAINER ausentes; sem atualização, a rota serve só o arquivo que existir")
+		return
+	}
+
+	cred, err := azidentity.NewEnvironmentCredential(nil)
+	if err != nil {
+		log.Printf("vouchers: credencial do Entra inválida (%v); sem atualização", err)
+		return
+	}
+	source, err := voucher.NewCosmosSource(endpoint, database, container, cred)
+	if err != nil {
+		log.Printf("vouchers: não consegui abrir o Cosmos (%v); sem atualização", err)
+		return
+	}
+
+	refresher := &voucher.Refresher{Source: source, Path: path, Max: voucher.DefaultMax}
+	go refresher.Run(context.Background(), 5*time.Minute)
+	log.Println("vouchers: atualização do arquivo a cada 5 minutos")
 }
 
 // voucherSMaxAge lê VOUCHERS_SMAXAGE_SECONDS: por quanto tempo a Cloudflare pode

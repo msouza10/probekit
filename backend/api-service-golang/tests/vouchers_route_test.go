@@ -114,6 +114,50 @@ func TestVouchersRouteAnswers503UntilTheFileExistsThenServesIt(t *testing.T) {
 	}
 }
 
+// A rotina de atualização nunca derruba a API: sem a configuração do Cosmos, ou com
+// uma credencial que não funciona, a rota segue servindo o arquivo que existir.
+func TestVouchersRouteSurvivesAMissingOrBrokenCosmosSetup(t *testing.T) {
+	certPath, keyPath, _ := writeSelfSigned(t)
+	cert, _ := os.ReadFile(certPath)
+	key, _ := os.ReadFile(keyPath)
+	pem := filepath.Join(t.TempDir(), "entra.pem")
+	_ = os.WriteFile(pem, append(cert, key...), 0o600)
+
+	cases := []struct {
+		name string
+		env  []string
+	}{
+		{"sem nenhuma variável do Cosmos", nil},
+		{"configuração do Cosmos incompleta (só o endereço)", []string{"COSMOS_ENDPOINT=https://127.0.0.1:1"}},
+		{"Cosmos configurado, mas sem credencial do Entra", []string{
+			"COSMOS_ENDPOINT=https://127.0.0.1:1", "COSMOS_DATABASE=vouchers", "COSMOS_CONTAINER=vouchers",
+		}},
+		{"credencial apontando para um certificado que não existe", []string{
+			"COSMOS_ENDPOINT=https://127.0.0.1:1", "COSMOS_DATABASE=vouchers", "COSMOS_CONTAINER=vouchers",
+			"AZURE_TENANT_ID=00000000-0000-0000-0000-000000000000", "AZURE_CLIENT_ID=00000000-0000-0000-0000-000000000001",
+			"AZURE_CLIENT_CERTIFICATE_PATH=" + filepath.Join(t.TempDir(), "nao-existe.pem"),
+		}},
+		{"tudo configurado, mas o Cosmos e o login do Entra não respondem (endereços locais)", []string{
+			"COSMOS_ENDPOINT=https://127.0.0.1:1", "COSMOS_DATABASE=vouchers", "COSMOS_CONTAINER=vouchers",
+			"AZURE_TENANT_ID=00000000-0000-0000-0000-000000000000", "AZURE_CLIENT_ID=00000000-0000-0000-0000-000000000001",
+			"AZURE_CLIENT_CERTIFICATE_PATH=" + pem, "AZURE_AUTHORITY_HOST=https://127.0.0.1:1",
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "vouchers.json")
+			_ = os.WriteFile(path, []byte(voucherDoc), 0o644)
+			client, addr := vouchersServer(t, append([]string{"VOUCHERS_FILE=" + path}, tc.env...)...)
+
+			res, body := getVouchers(t, client, addr, "/api/vouchers", nil)
+
+			if res.StatusCode != http.StatusOK || body != voucherDoc {
+				t.Errorf("status = %d, corpo = %s, want 200 com o arquivo que já existia", res.StatusCode, body)
+			}
+		})
+	}
+}
+
 func TestVouchersRouteReadsTheSMaxAgeFromTheEnvironment(t *testing.T) {
 	cases := []struct {
 		name string
