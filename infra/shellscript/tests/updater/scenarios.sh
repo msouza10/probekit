@@ -41,6 +41,9 @@ s04_no_new_release_changes_nothing() {
     seed_installed v1.0.0 good
     make_release v1.0.0 good
     set_latest v1.0.0
+    # Primeira rodada: deixa a VM configurada (grava a unidade, o que reinicia uma vez).
+    # O que o cenario mede e a rodada seguinte, com a VM ja pronta e sem release nova.
+    run_updater
     run_updater
     check "nenhum download" "0" "$(download_count v1.0.0)"
     check "nenhum restart" "0" "$(restart_count)"
@@ -191,5 +194,46 @@ s15_voucher_files_are_installed_even_when_the_release_is_already_current() {
     run_updater
     check "nenhum download" "0" "$(download_count v1.0.0)"
     check "a configuracao chegou mesmo sem versao nova" "chegou" "$(head -n1 "$CONFIG_DIR/vouchers.env")"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}
+
+# --- reinicio quando a configuracao do servico muda (o processo so le o ambiente ao iniciar) ---
+
+s16_a_changed_unit_restarts_the_service_even_with_the_release_already_current() {
+    reset_world
+    seed_installed v1.0.0 good
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    # a unidade que o updater antigo deixou: sem StateDirectory e sem EnvironmentFile
+    printf '[Service]\nExecStart=/opt/probekit/api-service-golang\n' >"$UNIT"
+    run_updater
+    check "nenhum download (a versao ja era a atual)" "0" "$(download_count v1.0.0)"
+    check "a unidade nova foi gravada" "1" "$(grep -c '^StateDirectory=probekit$' "$UNIT")"
+    check "o servico foi reiniciado para ler a unidade nova" "1" "$(restart_count)"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}
+
+s17_nothing_changed_means_no_restart() {
+    reset_world
+    seed_installed v1.0.0 good
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    run_updater
+    run_updater
+    check "na segunda rodada, com tudo igual, nao reinicia" "0" "$(restart_count)"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}
+
+s18_a_new_entra_certificate_restarts_the_service() {
+    reset_world
+    seed_installed v1.0.0 good
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    echo "certificado-antigo" >/tmp/entra-client.pem
+    run_updater
+    echo "certificado-novo" >/tmp/entra-client.pem
+    run_updater
+    check "o certificado novo foi instalado" "certificado-novo" "$(head -n1 "$CONFIG_DIR/entra-client.pem")"
+    check "o servico foi reiniciado para carregar o certificado novo" "1" "$(restart_count)"
     check "terminou sem erro" "zero" "$(exit_kind)"
 }
