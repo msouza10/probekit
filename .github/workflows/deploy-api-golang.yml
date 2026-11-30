@@ -215,7 +215,6 @@ jobs:
             printf 'COSMOS_CONTAINER=%s\n' "$COSMOS_CONTAINER"
             printf 'AZURE_TENANT_ID=%s\n' "$ENTRA_TENANT_ID"
             printf 'AZURE_CLIENT_ID=%s\n' "$ENTRA_CLIENT_ID"
-            printf 'AZURE_CLIENT_CERTIFICATE_PATH=%s\n' "/etc/probekit/entra-client.pem"
           } > ~/.ssh/vouchers.env
           for ip in "$VM_API_01" "$VM_API_02"; do
             scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/probekit.pem ~/.ssh/entra-client.pem "ubuntu@$ip:/tmp/entra-client.pem"

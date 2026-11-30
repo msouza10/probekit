@@ -9,6 +9,9 @@ WORLD=/world
 ASSET=probekit-linux-amd64-api-go
 BIN=/opt/probekit/api-service-golang
 VERSION_FILE=/opt/probekit/VERSION
+# A pasta onde o script instala os arquivos de configuracao (a do certificado TLS).
+# shellcheck disable=SC2034  # usada pelo scenarios.sh, que este arquivo acompanha
+CONFIG_DIR=/etc/probekit
 
 PASS=0
 FAIL=0

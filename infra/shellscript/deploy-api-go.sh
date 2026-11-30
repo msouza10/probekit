@@ -14,12 +14,13 @@ TLS_CERT_FILE="/etc/probekit/origin-ca.pem"
 TLS_KEY_FILE="/etc/probekit/origin-ca-key.pem"
 CORS_ALLOWED_ORIGINS="https://probekit.cc,https://www.probekit.cc"
 # O arquivo dos vouchers mora na pasta de estado do servico (StateDirectory do systemd),
-# nunca em /run nem /dev/shm, que sao memoria (ADR-0017).
+# nunca em memoria (ADR-0017). O systemd informa a pasta ao processo em STATE_DIRECTORY e a
+# API deriva o arquivo dela, entao o caminho nao fica escrito aqui.
 STATE_DIR_NAME="probekit"
-VOUCHERS_FILE="/var/lib/$STATE_DIR_NAME/vouchers.json"
-# Configuracao do Cosmos e certificado do Entra: chegam em /tmp pelo workflow, como o TLS.
-VOUCHERS_ENV_FILE="/etc/probekit/vouchers.env"
-ENTRA_CLIENT_CERT_FILE="/etc/probekit/entra-client.pem"
+# Configuracao do Cosmos e certificado do Entra: chegam em /tmp pelo workflow e ficam ao lado
+# do certificado TLS, na mesma pasta.
+VOUCHERS_ENV_FILE="$(dirname "$TLS_CERT_FILE")/vouchers.env"
+ENTRA_CLIENT_CERT_FILE="$(dirname "$TLS_CERT_FILE")/entra-client.pem"
 METADATA_ADDRESS="http://169.254.169.254"
 
 
@@ -94,6 +95,9 @@ install_tls_files() {
 install_vouchers_files() {
     if [ -f "/tmp/vouchers.env" ]; then
         install -D -o "$APP_USER" -g "$APP_USER" -m 0600 "/tmp/vouchers.env" "$VOUCHERS_ENV_FILE"
+        # O caminho do certificado e do conhecimento desta VM: o script o acrescenta, e o
+        # workflow nao precisa escrever caminho nenhum.
+        printf 'AZURE_CLIENT_CERTIFICATE_PATH=%s\n' "$ENTRA_CLIENT_CERT_FILE" >>"$VOUCHERS_ENV_FILE"
         rm -f "/tmp/vouchers.env"
         log "configuracao dos vouchers instalada em" "$VOUCHERS_ENV_FILE"
     fi
@@ -183,7 +187,6 @@ Environment="TLS_KEY_FILE=$TLS_KEY_FILE"
 Environment="CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS"
 Environment="ORIGIN_REGION=$ORIGIN_REGION"
 StateDirectory=$STATE_DIR_NAME
-Environment="VOUCHERS_FILE=$VOUCHERS_FILE"
 EnvironmentFile=-$VOUCHERS_ENV_FILE
 Environment="ORIGIN_HOSTNAME=$ORIGIN_HOSTNAME"
 Environment="ORIGIN_DISPLAY_NAME=$ORIGIN_DISPLAY_NAME"
