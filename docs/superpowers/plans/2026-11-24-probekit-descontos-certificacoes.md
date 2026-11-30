@@ -17,7 +17,7 @@
 - `id` do item = SHA-256 hexadecimal da URL normalizada. Horas em ISO 8601 UTC com `Z` e segundos (`2026-11-24T14:02:00Z`); datas de promoção `AAAA-MM-DD`. `snippet` com no máximo **500** caracteres. Sempre gravar `hidden` (`false`) e `sort_at`.
 - Análise: até **5** tentativas, depois `failed`. Erros de cota (429) e teto de chamadas **não** consomem tentativa. Teto padrão de **40** chamadas ao LLM por execução. Ordem de provedores: Groq (`gpt-oss-20b` e `gpt-oss-120b`, 50/50), `qwen3.8-27b` para baixa confiança, Gemini por último.
 - Resposta do LLM é dado não confiável: validar o esquema; `voucher_code` só com 3 a 40 caracteres entre `A-Z`, `0-9`, `-` e `_`; URLs só `http` ou `https`; `discount_percent` calculado por código (1 a 100).
-- A API devolve só itens `done`, `is_voucher` verdadeiro, `confidence >= 0.5` e `hidden` falso; nunca `snippet`, `reason`, `confidence`, `registration_url`. Instantâneo de até **500** itens, atualizado a cada **10 minutos**; `limit` padrão **20**, máximo **50**; erro `vouchers_unavailable` (HTTP 503) até a primeira carga.
+- A API devolve só itens `done`, `is_voucher` verdadeiro, `confidence >= 0.5`, `hidden` falso, `vendor` e `discount_text` preenchidos; nunca `snippet`, `reason`, `confidence`, `registration_url`. Documento único de até **500** itens, gravado em arquivo e regravado quando o coletor termina uma execução ([ADR-0017](../../adr/0017-api-serve-os-descontos-por-arquivo-e-cache-de-borda.md)), sem `limit` nem `cursor`; erro `vouchers_unavailable` (HTTP 503) até a primeira carga.
 - Nenhum segredo, IP ou nome de recurso interno no repositório: só os **nomes** das variáveis (`GROQ_API_KEY`, `GEMINI_API_KEY`, `COSMOS_ENDPOINT`, `COSMOS_DATABASE`, `COSMOS_CONTAINER`, `MAX_LLM_CALLS`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_CERTIFICATE_PATH`).
 - Código trazido do VoucherBot (Apache-2.0) mantém o aviso de origem, a cópia da licença em `THIRD_PARTY/` e a nota do que foi modificado, em cada arquivo.
 - A rota nova **não** compartilha o contador de requisições de `/api/ping` e `/api/dns-lookup`. Os testes atuais continuam passando.
@@ -31,7 +31,7 @@
 3. **Mesma página em dois feeds, ou com `utm_*`/`http`:** vira um item só. Tasks 4 e 11.
 4. **Cota do LLM (429) e teto de chamadas:** o item fica para a hora seguinte, sem perder tentativa nem ser descartado. Tasks 8, 9 e 11.
 5. **Execução repetida ou interrompida:** duplica, apaga `hidden` ou deixa item pela metade. Tasks 9, 10 e 11.
-6. **Banco fora do ar, certificado expirado ou primeira carga falha:** a API serve o último instantâneo, ou o erro padronizado até haver um. Task 15.
+6. **Banco fora do ar, certificado expirado ou primeira carga falha:** a API serve o último arquivo gravado, ou o erro padronizado até haver um. Task 15.
 7. **Rota que gasta a cota de ping, e CORS:** a Home não pode consumir o limite de quem só abriu o site. Task 15.
 8. **Link inseguro e texto com HTML vindo de terceiros:** nunca vira link nem HTML. Task 17.
 9. **Aviso da Home que desloca o layout:** o CLS da Home não pode piorar. Task 18.
@@ -57,7 +57,7 @@ backend/voucher-collector-python/
   voucher_collector/  models.py dedup.py scoring.py sources.py http_policy.py rss.py
                       validate.py schema.py analyzer.py items.py store.py job.py
   tests/  (um arquivo por módulo) + fixtures/
-backend/api-service-golang/  voucher/ (snapshot, tipos, Cosmos)  handler/vouchers.go
+backend/api-service-golang/  voucher/ (documento, arquivo, rotina, Cosmos)  handler/vouchers.go
 infra/terraform/azure/       (raiz própria, com estado próprio: Cosmos, Container Apps, identidades, orçamento)
 .github/workflows/           ci.yml (jobs Python, Shell e Docker), build-collector-python.yml, deploy-collector-python.yml,
                              rollback-collector.yml, check-collector-freshness.yml
@@ -343,34 +343,34 @@ def main() -> int          # lê as variáveis de ambiente; 0 para ok e partial,
 - [ ] Trocar cada "falta confirmar" que ficou confirmada (ou desmentida) pelo resultado.
 - [ ] Onde um número desmentir uma decisão (por exemplo, a franquia não vale para jobs), **abrir uma Decision** e um ADR novo; não reescrever a decisão aceita.
 
-### Task 15: API Go — rota, instantâneo e testes (fonte falsa)
+### Task 15: API Go — documento único, arquivo atômico, rota e rotina (fonte falsa)
 
-**Dono:** a definir pelo criador (exercício dele, ou do assistente), caso a caso · testes do assistente · **Área:** api
+**Dono:** assistente (o criador delegou o Go em 2026-11-30, uma exceção pontual ao modo de ensino) · testes do assistente · **Área:** api
 
-**Files:** Create `backend/api-service-golang/voucher/voucher.go`, `voucher/snapshot.go`, `handler/vouchers.go`; Test `voucher/snapshot_test.go`, `handler/vouchers_test.go`; Modify `main.go` (registrar a rota com limitador próprio). Commit com prefixo `feat(api):`, porque a rota é funcionalidade nova e gera release minor.
+**Files:** Create `backend/api-service-golang/voucher/voucher.go` (os tipos e `Build`), `voucher/filestore.go` (gravação atômica e leitura), `voucher/refresher.go` (a rotina de atualização), `handler/vouchers.go` (a rota); Test `voucher/voucher_test.go`, `voucher/filestore_test.go`, `voucher/refresher_test.go`, `handler/vouchers_test.go`; Modify `main.go` (registrar a rota com limitador próprio e iniciar a rotina). Commit com prefixo `feat(api):`.
 
 **Interfaces — Produces:**
 ```go
-type Doc struct { /* visão do item no banco: campos da ADR-0015 que a API usa */ }
-type Item struct { /* resposta: campos do contrato da ADR-0015, com json tags */ }
-type Source interface { Latest(ctx context.Context, n int) ([]Doc, time.Time, error) } // time = last_collected_at
-type Snapshot struct{ /* ... */ }
-func NewSnapshot(src Source, every time.Duration, max int) *Snapshot
-func (s *Snapshot) Start(ctx context.Context)                     // 1ª carga e depois a cada `every`, em segundo plano
-func (s *Snapshot) Page(limit int, cursor string) (items []Item, next string, lastCollected time.Time, err error)
-func Vouchers(s *Snapshot) http.Handler                           // GET /api/vouchers?limit=&cursor=
+type Doc struct { /* o item no banco: campos da ADR-0015 que a API usa */ }
+type Item struct { /* a resposta: campos do contrato da ADR-0015, com json tags */ }
+type Run struct{ FinishedAt, Status string }               // o documento `last_run`
+type Source interface {
+    LastRun(ctx context.Context) (Run, error)
+    Items(ctx context.Context, limit int) ([]Doc, error)
+}
+func Build(docs []Doc, run Run, now time.Time, max int) ([]byte, error)   // admissão, ordem, teto e JSON
+func WriteAtomic(path string, data []byte) error                          // temporário + rename
+func Refresh(ctx context.Context, src Source, path string, every time.Duration, max int)
+func Vouchers(path string, sMaxAge time.Duration) http.Handler            // GET /api/vouchers
 ```
 
-**Testes:**
-- Antes da primeira carga: HTTP 503 com `{"error": ..., "code": "vouchers_unavailable"}`.
-- Depois: HTTP 200 com `last_collected_at`, `generated_at`, `items`, `next_cursor`; ordem por `sort_at` decrescente, desempate por `id`.
-- Filtra `hidden`, `pending`, `failed`, `is_voucher` falso e `confidence < 0.5`; a resposta **não** contém `snippet`, `reason`, `confidence`, `registration_url` (compara as chaves do JSON).
-- `limit` padrão 20; `limit=100` devolve no máximo 50; o `cursor` continua sem repetir nem pular item, mesmo se entrarem itens novos entre as páginas; `cursor` lixo devolve HTTP 400 no contrato padrão.
-- Se a segunda carga falha, a resposta continua sendo a do instantâneo anterior.
-- **Limite próprio:** 50 chamadas a `/api/vouchers` do mesmo IP não bloqueiam a 51ª chamada a `/api/ping` desse IP; o IP real atrás do proxy confiável é o que conta.
-- **CORS:** origem permitida recebe o cabeçalho de permissão; origem não permitida não.
+**Testes** (os pontos combinados): (1) `Build`, função pura; (2) `WriteAtomic`; (3) a rota; (4) a rotina, com fonte falsa.
+- `Build`: entram só itens com `hidden` falso, `done`, `is_voucher` verdadeiro, `confidence >= 0.5`, `vendor` e `discount_text` preenchidos; ordem `sort_at` decrescente com desempate por `id`; teto de `max` itens; a resposta **não** tem `snippet`, `reason`, `confidence`, `registration_url` (compara as chaves do JSON); um item malformado é descartado, não consertado; `last_collected_at` vem do `run`.
+- `WriteAtomic`: um leitor concorrente nunca vê o arquivo pela metade; não sobra arquivo temporário; erro ao gravar deixa o arquivo antigo intacto.
+- Rota: `200` com o documento e `Cache-Control: public, max-age=60, s-maxage=<N>, stale-if-error=86400`; `304` com `If-Modified-Since`; `503` com `vouchers_unavailable` se o arquivo não existe; `405` para outro método; a query string é ignorada; **limite próprio**: 50 chamadas a `/api/vouchers` do mesmo IP não bloqueiam a 51ª chamada a `/api/ping`; **CORS**: origem permitida recebe o cabeçalho de permissão e `Vary: Origin`, origem não permitida não.
+- Rotina: lê o `last_run` e só regrava quando o `finished_at` muda; se o `status` do `last_run` é `failed`, mantém o arquivo; se a fonte dá erro, mantém o arquivo e tenta de novo na rodada seguinte; ao subir, lê o `last_collected_at` do arquivo que já existe e não regrava à toa.
 
-**Conferir:** `cd backend/api-service-golang && go test ./... && go vet ./...` passam.
+**Conferir:** `cd backend/api-service-golang && go test -race ./... && go vet ./...` passam.
 
 ### Task 16: API Go — Cosmos real, credencial e entrega na VM
 
@@ -381,6 +381,8 @@ func Vouchers(s *Snapshot) http.Handler                           // GET /api/vo
 **Interfaces — Consumes:** `Source`. **Produces:** `func NewCosmosSource(endpoint, database, container string, cred azcore.TokenCredential) (*CosmosSource, error)`.
 
 **Resultado:** a API lê o Cosmos com `azcosmos` e a credencial de certificado do `azidentity`. O arquivo do certificado chega à VM como o certificado TLS (secret do ambiente `production`, `0600`, dono o usuário do serviço) e o caminho vai em `AZURE_CLIENT_CERTIFICATE_PATH`; **nada** de segredo nas linhas `Environment=` da unidade do systemd. A validade do certificado é registrada no runbook (Task 19).
+
+**Também (ADR-0017):** a unidade do systemd ganha a diretiva `StateDirectory`, que cria a pasta de estado do serviço com o dono certo, e a variável `VOUCHERS_FILE` aponta o arquivo do documento dentro dela (não em um sistema de arquivos em memória). O repositório cita só o nome da variável; a linha entra no `deploy-api-go.sh` e no teste do script. A rotina só inicia quando as variáveis do Cosmos existem; sem elas a rota serve o arquivo que houver ou responde `503`.
 
 **Conferir:** nas duas VMs, `GET /api/vouchers` devolve 200 com itens; `stat -c %a` do arquivo do certificado mostra `600`; `systemctl show` da unidade não traz o conteúdo do certificado; **só depois** disso, ativar `disableLocalAuth` e confirmar que o acesso por chave da conta **falha**, e que a API e o job continuam funcionando. Se a leitura por certificado falhar fora da Azure, aplicar o plano B da [ADR-0014](../../adr/0014-leitura-dos-descontos-pela-api-go.md) (segredo de cliente) e registrar na ADR.
 
@@ -393,14 +395,14 @@ func Vouchers(s *Snapshot) http.Handler                           // GET /api/vo
 **Interfaces — Produces:**
 ```ts
 export interface VoucherItem { id: string; url: string; title: string; vendor: string | null; promotion_name: string | null; promotion_type: string; discount_text: string | null; discount_percent: number | null; certifications: string[]; voucher_code: string | null; start_date: string | null; end_date: string | null; regions: string[]; published_at: string | null; source_name: string }
-export interface VouchersResponse { last_collected_at: string; generated_at: string; items: VoucherItem[]; next_cursor: string | null }
-export async function getVouchers(opts?: { limit?: number; cursor?: string }): Promise<VouchersResponse>   // erros no contrato { error, code }
+export interface VouchersResponse { last_collected_at: string; generated_at: string; items: VoucherItem[]; }
+export async function getVouchers(): Promise<VouchersResponse>   // erros no contrato { error, code }
 // lib/vouchers.ts
 export function isEnded(item: VoucherItem, today: Date): boolean
 export function isSafeLink(url: string): boolean        // `isSafeUrl` e só http/https
 ```
 
-**Testes:** estados *carregando* (reserva altura), *vazio*, *erro* (botão tenta de novo) e *filtro sem resultado*; lista do mais novo ao mais antigo; filtro por fornecedor; vigentes por padrão e encerradas com a opção; item sem `end_date` aparece marcado; título `<img src=x onerror=alert(1)>` aparece **como texto**; `url` `javascript:alert(1)` não vira link; "Carregar mais" usa `next_cursor`; cada linha tem `id` como âncora (`#<id>` rola até ela); o menu mostra "Vouchers" para `/voucher` e a página traz o subtítulo "Descontos de certificações"; `/voucher` entra no `siteMeta` e no sitemap; a rota é carregada sob demanda.
+**Testes:** estados *carregando* (reserva altura), *vazio*, *erro* (botão tenta de novo) e *filtro sem resultado*; lista do mais novo ao mais antigo; filtro por fornecedor; vigentes por padrão e encerradas com a opção; item sem `end_date` aparece marcado; título `<img src=x onerror=alert(1)>` aparece **como texto**; `url` `javascript:alert(1)` não vira link; a lista inteira vem de uma só chamada e a paginação é feita no navegador ([ADR-0017](../../adr/0017-api-serve-os-descontos-por-arquivo-e-cache-de-borda.md)); cada linha tem `id` como âncora (`#<id>` rola até ela); o menu mostra "Vouchers" para `/voucher` e a página traz o subtítulo "Descontos de certificações"; `/voucher` entra no `siteMeta` e no sitemap; a rota é carregada sob demanda.
 
 **Conferir:** `cd frontend && npm test && npm run build && npm run lint` passam; `prettier --check` nos `.md` do `frontend/`; conferir no navegador (claro e escuro, celular e computador) com a API falsa do Vite ou a de produção.
 
@@ -485,6 +487,36 @@ export function isSafeLink(url: string): boolean        // `isSafeUrl` e só htt
 
 **Files:** Create `.github/workflows/check-collector-freshness.yml`.
 
-**Resultado:** um workflow agendado (a cada 3 horas, mais `workflow_dispatch`) que lê `last_collected_at` de `GET /api/vouchers?limit=1` na API pública e **falha** se a última coleta tem mais de 3 horas (o job roda de hora em hora) ou se a API responde erro. A falha é o alerta (o GitHub avisa por e-mail). `permissions: contents: read`, nenhum segredo: só a URL pública.
+**Resultado:** um workflow agendado (a cada 3 horas, mais `workflow_dispatch`) que lê `last_collected_at` de `GET /api/vouchers` na API pública e **falha** se a última coleta tem mais de 3 horas (o job roda de hora em hora) ou se a API responde erro. A falha é o alerta (o GitHub avisa por e-mail). `permissions: contents: read`, nenhum segredo: só a URL pública.
 
 **Conferir:** contra a API em produção passa; com o limite de idade em 0 hora falha, com uma mensagem que diz a idade da última coleta.
+
+### Task 26: Coletor — limpar datas, tamanhos e fornecedor na escrita
+
+**Dono:** assistente (o coletor é dele desde 2026-11-26) · **Área:** coletor
+
+**Files:** Modify `backend/voucher-collector-python/voucher_collector/validate.py` (e o `sanitize`), `analyzer.py` se preciso; Test `tests/test_validate.py`.
+
+**Resultado:** o `sanitize` valida `start_date` e `end_date` como datas reais de calendário (senão `None`), limita o tamanho dos textos do LLM e restringe `vendor` a um conjunto fechado (o resto vira `other`), como a [ADR-0017](../../adr/0017-api-serve-os-descontos-por-arquivo-e-cache-de-borda.md) decide. Os itens que já estão no Cosmos vieram de antes dessas regras e se **apagam no Data Explorer** para a próxima execução os recoletar.
+
+**Conferir:** `pytest` e `ruff check .` passam; uma data como `2026-02-30` ou `próxima sexta` vira `None`.
+
+### Task 27: Cloudflare — experimento e regra de cache no Terraform
+
+**Dono:** assistente escreve o Terraform; o criador roda o experimento e o `apply` · **Área:** infra
+
+**Files:** Modify `infra/terraform/cloudflare/` (uma regra de cache do caminho `/api/vouchers`).
+
+**Resultado:** a Cloudflare guarda a resposta de `/api/vouchers`, com TTL vindo do `Cache-Control`, a query string ignorada na chave e o `Vary` por `Origin` tratado. Antes disso, um experimento no painel decide o cenário A ou B da ADR-0017.
+
+**Conferir:** `terraform validate` passa; no ar, `cf-cache-status` vai de `MISS` a `HIT`, o `age` não passa do `s-maxage`, e uma origem permitida e uma não permitida recebem o `access-control-allow-origin` certo mesmo vindo do cache.
+
+### Task 28: Frontend — documento único e virar a flag
+
+**Dono:** assistente · **Área:** frontend
+
+**Files:** Modify `frontend/src/lib/api.ts`, `pages/Voucher.tsx`, `lib/useFeaturedVoucher.ts`, `vite/mockVouchers.ts` e os testes deles.
+
+**Resultado:** `getVouchers()` sem parâmetros, a página lê tudo de uma vez, a Home e a página usam a mesma URL, e o mock de desenvolvimento serve o documento único. A flag `VITE_ENABLE_VOUCHERS` só vira `true` (variável do repositório) depois de a rota estar no ar.
+
+**Conferir:** os testes e o build passam; com a rota no ar e a flag ligada, `/voucher` lista os itens e a Home mostra o destaque.
