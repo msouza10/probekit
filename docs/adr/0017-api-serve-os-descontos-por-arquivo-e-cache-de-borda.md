@@ -73,7 +73,7 @@ Uma regra de cache no Terraform (`infra/terraform/cloudflare`) faz três coisas,
 
 O pior atraso entre o dado chegar ao Cosmos e aparecer no site é de cerca de 10 minutos: até 5 para a API perceber e até 5 para o cache de borda expirar.
 
-**O CORS entra na conta.** A API responde `Access-Control-Allow-Origin` com a própria origem do pedido, só quando ela está na lista, e manda `Vary: Origin`. Se o cache não separar as cópias por origem, a primeira resposta guardada vale para todos e o CORS quebra para alguns visitantes. A regra de cache liga o tratamento do `Vary` para o `Origin`, e a rota precisa de teste de CORS (origem permitida e não permitida), como o `AGENTS.md` exige.
+**O CORS entra na conta, e por isso esta rota responde `Access-Control-Allow-Origin: *`.** O resto da API responde com a própria origem do pedido, só quando ela está na lista, e manda `Vary: Origin`. Numa resposta cacheada isso é um risco: se a Cloudflare não separar as cópias por origem, a primeira resposta guardada vale para todos, e o `WithCORS` nem manda o `Vary` quando o pedido não traz `Origin`, então o CORS quebraria só para alguns visitantes. Como o dado é público e a rota é só de leitura, ela responde `*` (inclusive nos erros), e a mesma cópia em cache vale para qualquer origem, sem depender de como a Cloudflare trata o `Vary`. O CORS das outras rotas não muda, e a rota tem teste para origem permitida, não permitida e sem `Origin`, como o `AGENTS.md` exige.
 
 **Dois cenários, decididos por um experimento** (ver _Validação_):
 
@@ -128,7 +128,7 @@ O padrão do `stats.json` (ADR-0011): um workflow lê o Cosmos e publica `vouche
 
 - Cada VM tem o seu arquivo, e os dois podem diferir por até uns 5 minutos.
 - A rota depende de a pasta de estado existir e de ser gravável (a diretiva `StateDirectory`), e isso muda a unidade do systemd e o teste do script de deploy.
-- O cache de borda traz o risco do CORS e da chave de cache, e o plano grátis pode impor um piso de 2 horas de TTL (cenário B).
+- O cache de borda traz o risco da chave de cache, e o plano grátis pode impor um piso de 2 horas de TTL (cenário B). Responder `*` abre a leitura a qualquer origem, o que é aceitável para um dado público e só de leitura.
 - O contrato muda (some `limit`, `cursor` e `next_cursor`), então o cliente do site, os testes e o mock de desenvolvimento mudam juntos.
 - Uma regra de admissão estrita pode deixar a lista curta no começo.
 - Um erro silencioso (certificado expirado, Cosmos fora do ar) deixa o arquivo envelhecer, e o visitante só vê o `last_collected_at` ficar velho; o erro aparece no log.
@@ -144,7 +144,7 @@ Verificado em 2026-11-30:
 
 **Falta confirmar:**
 
-- **O experimento da Cloudflare:** se o `s-maxage` abaixo de 2 horas é respeitado no plano grátis (cenário A) ou não (cenário B); se `Vary: Origin` separa as cópias por origem; e se a opção de ignorar a query string existe no plano grátis. A documentação não responde a nenhuma das três.
+- **O experimento da Cloudflare:** se o `s-maxage` abaixo de 2 horas é respeitado no plano grátis (cenário A) ou não (cenário B), e se a opção de ignorar a query string existe no plano grátis. A documentação não responde a nenhuma das duas. (Se `Vary: Origin` separa as cópias por origem deixou de importar para esta rota, que responde `*`.)
 - O custo em RU e o tamanho real da consulta completa dos itens, no Data Explorer.
 - Como o `ORDER BY` do Cosmos trata um documento sem `sort_at` (pendência já registrada na ADR-0015).
 - O formato do certificado que o `azidentity` aceita e o que acontece quando ele expira (pendência já registrada na ADR-0014).

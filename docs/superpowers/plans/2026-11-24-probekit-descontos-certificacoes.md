@@ -367,7 +367,7 @@ func Vouchers(path string, sMaxAge time.Duration) http.Handler            // GET
 **Testes** (os pontos combinados): (1) `Build`, função pura; (2) `WriteAtomic`; (3) a rota; (4) a rotina, com fonte falsa.
 - `Build`: entram só itens com `hidden` falso, `done`, `is_voucher` verdadeiro, `confidence >= 0.5`, `vendor` e `discount_text` preenchidos; ordem `sort_at` decrescente com desempate por `id`; teto de `max` itens; a resposta **não** tem `snippet`, `reason`, `confidence`, `registration_url` (compara as chaves do JSON); um item malformado é descartado, não consertado; `last_collected_at` vem do `run`.
 - `WriteAtomic`: um leitor concorrente nunca vê o arquivo pela metade; não sobra arquivo temporário; erro ao gravar deixa o arquivo antigo intacto.
-- Rota: `200` com o documento e `Cache-Control: public, max-age=60, s-maxage=<N>, stale-if-error=86400`; `304` com `If-Modified-Since`; `503` com `vouchers_unavailable` se o arquivo não existe; `405` para outro método; a query string é ignorada; **limite próprio**: 50 chamadas a `/api/vouchers` do mesmo IP não bloqueiam a 51ª chamada a `/api/ping`; **CORS**: origem permitida recebe o cabeçalho de permissão e `Vary: Origin`, origem não permitida não.
+- Rota: `200` com o documento e `Cache-Control: public, max-age=60, s-maxage=<N>, stale-if-error=86400`; `304` com `If-Modified-Since`; `503` com `vouchers_unavailable` se o arquivo não existe; `405` para outro método; a query string é ignorada; **limite próprio**: 50 chamadas a `/api/vouchers` do mesmo IP não bloqueiam a 51ª chamada a `/api/ping`; **CORS**: a rota responde `Access-Control-Allow-Origin: *` para origem permitida, não permitida e sem `Origin` (a mesma cópia em cache vale para todas); o CORS das outras rotas não muda.
 - Rotina: lê o `last_run` e só regrava quando o `finished_at` muda; se o `status` do `last_run` é `failed`, mantém o arquivo; se a fonte dá erro, mantém o arquivo e tenta de novo na rodada seguinte; ao subir, lê o `last_collected_at` do arquivo que já existe e não regrava à toa.
 
 **Conferir:** `cd backend/api-service-golang && go test -race ./... && go vet ./...` passam.
@@ -507,9 +507,9 @@ export function isSafeLink(url: string): boolean        // `isSafeUrl` e só htt
 
 **Files:** Modify `infra/terraform/cloudflare/` (uma regra de cache do caminho `/api/vouchers`).
 
-**Resultado:** a Cloudflare guarda a resposta de `/api/vouchers`, com TTL vindo do `Cache-Control`, a query string ignorada na chave e o `Vary` por `Origin` tratado. Antes disso, um experimento no painel decide o cenário A ou B da ADR-0017.
+**Resultado:** a Cloudflare guarda a resposta de `/api/vouchers`, com TTL vindo do `Cache-Control`, a query string ignorada na chave (o CORS é `*`, então o `Vary` por `Origin` não importa). Antes disso, um experimento no painel decide o cenário A ou B da ADR-0017.
 
-**Conferir:** `terraform validate` passa; no ar, `cf-cache-status` vai de `MISS` a `HIT`, o `age` não passa do `s-maxage`, e uma origem permitida e uma não permitida recebem o `access-control-allow-origin` certo mesmo vindo do cache.
+**Conferir:** `terraform validate` passa; no ar, `cf-cache-status` vai de `MISS` a `HIT`, o `age` não passa do `s-maxage`, e toda origem recebe `access-control-allow-origin: *` mesmo vindo do cache.
 
 ### Task 28: Frontend — documento único e virar a flag
 
