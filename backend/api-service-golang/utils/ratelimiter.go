@@ -9,10 +9,15 @@ import (
 	"time"
 )
 
+// rateLimitWindow é a janela de contagem: depois dela, o IP começa do zero.
+const rateLimitWindow = 5 * time.Minute
+
 type RateLimiter struct {
-	requests map[string]int
-	lastSeen map[string]time.Time
-	mu       sync.Mutex
+	requests  map[string]int
+	lastSeen  map[string]time.Time // início da janela de cada IP
+	lastSweep time.Time
+	now       func() time.Time
+	mu        sync.Mutex
 }
 
 type cloudflareCIDRs struct {
@@ -24,10 +29,37 @@ type cloudflareCIDRs struct {
 }
 
 func NewRateLimiter() *RateLimiter {
+	return NewRateLimiterWithClock(time.Now)
+}
+
+// NewRateLimiterWithClock deixa o teste mover o tempo sem esperar 5 minutos de verdade.
+func NewRateLimiterWithClock(now func() time.Time) *RateLimiter {
 	return &RateLimiter{
-		requests: make(map[string]int),
-		lastSeen: make(map[string]time.Time),
+		requests:  make(map[string]int),
+		lastSeen:  make(map[string]time.Time),
+		lastSweep: now(),
+		now:       now,
 	}
+}
+
+// Len diz quantos IPs o limitador guarda na memória agora.
+func (rl *RateLimiter) Len() int {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	return len(rl.lastSeen)
+}
+
+// sweep remove os IPs cuja janela já acabou. Precisa ser chamado com rl.mu travado.
+// Não muda o comportamento: um IP com janela vencida já seria zerado no próximo
+// Allow, então apagá-lo antes dá o mesmo resultado, só que sem ocupar memória.
+func (rl *RateLimiter) sweep(now time.Time) {
+	for ip, start := range rl.lastSeen {
+		if now.Sub(start) > rateLimitWindow {
+			delete(rl.lastSeen, ip)
+			delete(rl.requests, ip)
+		}
+	}
+	rl.lastSweep = now
 }
 
 func TrustedProxyCIDRs() ([]string, error) {
@@ -79,9 +111,14 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	now := time.Now()
+	now := rl.now()
+	// Uma varredura por janela: o custo é proporcional ao número de IPs, e roda
+	// no máximo uma vez a cada 5 minutos, dentro do próprio Allow (sem goroutine).
+	if now.Sub(rl.lastSweep) > rateLimitWindow {
+		rl.sweep(now)
+	}
 	if lastSeen, ok := rl.lastSeen[ip]; ok {
-		if now.Sub(lastSeen) > 5*time.Minute {
+		if now.Sub(lastSeen) > rateLimitWindow {
 			rl.requests[ip] = 0
 			rl.lastSeen[ip] = now
 		}
