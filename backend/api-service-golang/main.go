@@ -14,6 +14,17 @@ var version = "dev"
 func main() {
 	originRegion := os.Getenv("ORIGIN_REGION")
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// O padrão "/" casa com qualquer caminho que nenhuma rota atenda. Só o
+		// caminho exato é o health check; o resto é 404, para uma rota que ainda
+		// não existe não parecer uma resposta válida.
+		if r.URL.Path != "/" {
+			utils.SetJSON(w, http.StatusNotFound, utils.ErrorResponse{
+				Error: "Not found",
+				Code:  "not_found",
+			})
+			return
+		}
+
 		if r.Method != http.MethodGet {
 			utils.SetJSON(w, http.StatusMethodNotAllowed, utils.ErrorResponse{
 				Error: "Method not allowed",
