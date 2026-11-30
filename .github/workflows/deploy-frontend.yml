@@ -86,6 +86,10 @@ jobs:
         working-directory: ./frontend
         env:
           VITE_API_BASE_URL: "https://api.probekit.cc"
+          # Os vouchers ficam desligados até a variável do repositório valer
+          # "true" (Settings > Variables), o que se faz quando a rota da API
+          # estiver no ar. Vazia, o build sai sem a página, o menu e o destaque.
+          VITE_ENABLE_VOUCHERS: ${{ vars.VITE_ENABLE_VOUCHERS }}
         run: |
           npm run build
 

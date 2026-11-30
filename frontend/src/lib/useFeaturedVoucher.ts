@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { getVouchers, type VoucherItem } from "./api"
+import { vouchersEnabled } from "./features"
 import { pickBannerItem } from "./vouchers"
 
 export interface FeaturedVoucher {
@@ -19,6 +20,8 @@ export function useFeaturedVoucher(): FeaturedVoucher | null {
   const [featured, setFeatured] = useState<FeaturedVoucher | null>(null)
 
   useEffect(() => {
+    // Com os vouchers desligados no build, a Home nem chama a API.
+    if (!vouchersEnabled()) return
     let active = true
     getVouchers({ limit: 20 }).then(
       (data) => {

@@ -161,6 +161,7 @@ npx wrangler deploy
 Pontos de atenção:
 
 - **O `VITE_API_BASE_URL` é obrigatório no build.** Ele é embutido no momento do `vite build`. Sem ele, as chamadas ficam relativas e vão para o próprio Worker, que só serve arquivos. O workflow falha se o `dist/` não contiver a URL esperada.
+- **Os vouchers vêm desligados.** O build lê a variável do repositório `VITE_ENABLE_VOUCHERS` (Settings > Secrets and variables > Actions > Variables). Vazia, o site sai sem a página `/voucher`, sem o item do menu e sem o destaque da Home. Para ligar, crie a variável com o valor `true` **depois** de a rota `GET /api/vouchers` estar no ar e responder o documento esperado, e rode o _Deploy Frontend_ (o próximo agendado também a lê). Para desligar de novo, apague a variável e publique outra vez.
 - O `wrangler.toml` liga os domínios `probekit.cc` e `www.probekit.cc` com `custom_domain = true`: a Cloudflare cria o DNS e o certificado sozinha. Se já existir um registro manual para o mesmo nome (ex.: um `A` em `www`), o deploy falha por conflito; apague o registro antes.
 - O primeiro acesso após criar um domínio pode levar alguns minutos até o certificado ser emitido.
 - Para validar a configuração e o empacotamento sem publicar: `npx wrangler deploy --dry-run`.

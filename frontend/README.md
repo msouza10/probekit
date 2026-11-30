@@ -76,9 +76,10 @@ O padrão visual de cada um está no [`DESIGN.md`](../DESIGN.md). As imagens de 
 
 Veja [`.env.example`](./.env.example). Há uma só variável:
 
-| Variável            | Função                                                                                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VITE_API_BASE_URL` | URL base da API. Em produção: `https://api.probekit.cc`. Vazia (padrão no desenvolvimento), as chamadas ficam relativas (`/api/...`) e o proxy do Vite as encaminha para a API local |
+| Variável               | Função                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_BASE_URL`    | URL base da API. Em produção: `https://api.probekit.cc`. Vazia (padrão no desenvolvimento), as chamadas ficam relativas (`/api/...`) e o proxy do Vite as encaminha para a API local                                                                                                                                                   |
+| `VITE_ENABLE_VOUCHERS` | Liga a página `/voucher`, o item "Vouchers" do menu e o destaque da Home (também o sitemap e a pré-renderização). No desenvolvimento e nos testes fica sempre ligada; no build de produção só liga com o valor exato `true`. No deploy, vem da variável do repositório de mesmo nome, vazia até a rota `GET /api/vouchers` estar no ar |
 
 O Vite embute essa variável **no momento do build**. Um build feito sem ela, publicado em produção, chama `/api/...` no próprio Worker (que só serve arquivos) e as ferramentas falham.
 

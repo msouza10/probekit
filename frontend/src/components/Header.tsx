@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom"
 import { Dialog, Popover } from "radix-ui"
 import { ChevronDown, Search, X } from "lucide-react"
 import { articles } from "@/lib/articles"
+import { vouchersEnabled } from "@/lib/features"
 import { tools } from "@/lib/tools"
 import { ThemeToggle } from "./ThemeToggle"
 import { GithubIcon } from "./icons/GithubIcon"
@@ -128,14 +129,16 @@ export function Header() {
               Artigos
             </NavLink>
           ) : null}
-          <NavLink
-            to="/voucher"
-            className={({ isActive }) =>
-              `${navLink} ${isActive ? "bg-muted text-foreground" : ""}`
-            }
-          >
-            Vouchers
-          </NavLink>
+          {vouchersEnabled() ? (
+            <NavLink
+              to="/voucher"
+              className={({ isActive }) =>
+                `${navLink} ${isActive ? "bg-muted text-foreground" : ""}`
+              }
+            >
+              Vouchers
+            </NavLink>
+          ) : null}
           <NavLink
             to="/sobre"
             className={({ isActive }) =>
