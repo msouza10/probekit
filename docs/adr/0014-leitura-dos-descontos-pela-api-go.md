@@ -4,6 +4,8 @@
 
 Proposta (2026-11-24). Escrita a pedido do criador, no desenho do [spec dos descontos de certificações](../superpowers/specs/2026-11-24-probekit-descontos-certificacoes-design.md). Depende da [ADR-0012](./0012-coletor-de-descontos-em-container-apps-job.md) e da [ADR-0013](./0013-banco-de-descontos-no-cosmos-db.md), que deixou a credencial da leitura para esta ADR. O status passa a Aceita quando o criador revisar este texto. O que falta confirmar está em _Validação_.
 
+Atualização (2026-11-30): o item _Como a API lê_ (o instantâneo em memória, a carga no início e a atualização a cada 10 minutos) foi substituído pela [ADR-0017](./0017-api-serve-os-descontos-por-arquivo-e-cache-de-borda.md): a API serve um arquivo no disco, regravado quando o coletor termina uma execução, com cache de borda. A **credencial** desta ADR (principal de serviço do Entra com certificado, papel _Data Reader_ no contêiner) segue valendo.
+
 ## Contexto
 
 A API Go roda em duas VMs da OCI, atrás de um balanceador, e hoje só tem duas rotas de sondagem (`/api/ping` e `/api/dns-lookup`). Ela é um binário com uma única dependência direta (`pro-bing`), configurado por variáveis de ambiente que o script de deploy grava na unidade do systemd. O certificado TLS chega por arquivo, instalado com permissão `0600`, e as credenciais mais sensíveis ficam como secrets de ambiente do GitHub, liberados só depois da aprovação do `production` ([ADR-0007](./0007-gestao-de-segredos-com-infisical.md)).

@@ -4,6 +4,8 @@
 
 Proposta (2026-11-24). Escrita a pedido do criador, no desenho do [spec dos descontos de certificações](../superpowers/specs/2026-11-24-probekit-descontos-certificacoes-design.md) (decisão 4). Depende da [ADR-0012](./0012-coletor-de-descontos-em-container-apps-job.md), da [ADR-0013](./0013-banco-de-descontos-no-cosmos-db.md) e da [ADR-0014](./0014-leitura-dos-descontos-pela-api-go.md). O status passa a Aceita quando o criador revisar este texto. O que falta confirmar está em _Validação_.
 
+Atualização (2026-11-30): o item _O contrato da API_ (paginação por `limit` e `cursor`, instantâneo em memória de 500 itens) foi substituído pela [ADR-0017](./0017-api-serve-os-descontos-por-arquivo-e-cache-de-borda.md): um documento único, sem parâmetros, com a regra de admissão estrita (`vendor` e `discount_text` preenchidos). O **formato do documento do item** desta ADR segue valendo.
+
 ## Contexto
 
 O coletor (Python) grava e a API Go (e, por ela, o site) lê. O formato do item no Cosmos DB é o **contrato entre os dois**: se ele muda, os dois lados mudam. Esta ADR define quais dados guardar, de onde cada um vem, o esquema, a chave de partição, por quanto tempo os dados ficam e o que a API devolve.
