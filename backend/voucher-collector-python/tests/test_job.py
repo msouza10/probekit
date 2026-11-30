@@ -127,6 +127,15 @@ def test_post_que_passa_no_filtro_vira_item_analisado():
     assert item["keyword_score"] >= 5
 
 
+def test_a_data_de_publicacao_do_post_chega_ao_llm():
+    # post(1) saiu há 1 hora de INICIO (14:00 de 2026-11-24), então saiu no mesmo dia.
+    loja, llm = InMemoryStore(), ProvedorFalso("m", json_do_llm())
+
+    executar([FONTE_A], loja, ColetorFalso(a=[post(1)]), [llm])
+
+    assert "Published: 2026-11-24" in llm.chamadas[0][1]
+
+
 def test_post_abaixo_do_corte_nao_e_gravado_nem_vai_ao_llm():
     loja, llm = InMemoryStore(), ProvedorFalso("m", json_do_llm())
 

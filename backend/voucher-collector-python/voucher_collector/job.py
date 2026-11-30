@@ -42,7 +42,7 @@ from voucher_collector.store import CosmosStore, ItemStore
 logger = logging.getLogger(__name__)
 
 # Sobe quando o prompt muda de um jeito que muda o resultado (fica gravado em cada análise).
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2  # 2: o prompt acha o fim por período e recebe a data de publicação
 
 DEFAULT_MAX_LLM_CALLS = 40
 FEED_LIMIT = 25
@@ -155,7 +155,12 @@ async def _analyse_pending(
         if budget.remaining <= 0:
             break  # os que sobram ficam como estão, sem tentativa gasta, para a próxima hora
         outcome = await analyze_post(
-            item["title"], item["snippet"], budget, providers, reasoner=reasoner
+            item["title"],
+            item["snippet"],
+            budget,
+            providers,
+            reasoner=reasoner,
+            published_at=item.get("published_at"),
         )
         store.put(apply_outcome(item, outcome, now(), PROMPT_VERSION))
         if outcome.kind == "done":

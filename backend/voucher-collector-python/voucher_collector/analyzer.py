@@ -74,7 +74,11 @@ SYSTEM_PROMPT = (
     "\n"
     "For registration_url: extract the most specific action/registration link for the promotion. When multiple URLs are present, prefer the direct registration or 'START NOW'/'Sign up'/'Register' link over generic informational pages (e.g., vendor certification pages, course catalog pages). The redemption page for a voucher code or the promotion landing page is ideal. Use null if no relevant URL is found.\n"
     "\n"
-    "For end_date: capture expiry or expiration dates and map them to end_date. Look for phrases like 'expires', 'valid until', 'ends on', 'offer ends', 'promotion valid through', 'by date', 'deadline', 'before date', or any date that indicates when the promotion stops being valid. Convert to YYYY-MM-DD format. Use null if no expiry/end date is present in the content — do not guess or assume.\n"
+    "For end_date: find when the promotion stops being valid, in this order:\n"
+    "1. An explicit date: 'expires', 'valid until', 'ends on', 'offer ends', 'valid through', 'deadline', 'register by', 'before <date>'. Use it, as YYYY-MM-DD.\n"
+    "2. A named period: 'during October', 'November sale', 'Cybersecurity Awareness Month', 'Q4', 'this week', 'through the end of the month'. Use the last day of that period. A date range like 'November 10 - December 08' ends on its second date.\n"
+    "3. Anything relative ('this Friday', 'in 7 days', 'this month') is counted from the Published date given in the message. Use the year of the Published date unless the text names another year.\n"
+    "Use null for end_date when the content gives no end and no period: the promotion is then open-ended. Never invent a date to fill the field, and never use the Published date itself as the end.\n"
     "\n"
     "For promotion_type use exactly one of: voucher (a voucher or code is given), discount (a percentage or an amount off), free_exam (a free exam attempt), beta_exam (an invitation to a beta exam), other.\n"
     "\n"
@@ -188,8 +192,10 @@ def _parse_to_extracted_event(raw_text: str) -> ExtractedEvent | None:
         return None
 
 
-def _user_message(title: str, snippet: str | None) -> str:
-    return f"Title: {title}\n\nContent: {snippet or '(no content)'}"
+def _user_message(title: str, snippet: str | None, published_at: str | None) -> str:
+    # Só o dia (AAAA-MM-DD): o modelo usa a data para achar o ano e contar prazos relativos.
+    published = published_at[:10] if published_at else "unknown"
+    return f"Title: {title}\n\nPublished: {published}\n\nContent: {snippet or '(no content)'}"
 
 
 # ---------------------------------------------------------------------------
@@ -202,6 +208,7 @@ async def analyze_post(
     providers: Sequence[Provider],
     *,
     reasoner: Provider | None = None,
+    published_at: str | None = None,
 ) -> AnalysisOutcome:
     """Analisa um post. Tenta os `providers` em ordem; cada pergunta gasta uma chamada do `budget`.
 
@@ -212,7 +219,7 @@ async def analyze_post(
     - confiança abaixo de LOW_CONFIDENCE_THRESHOLD e `reasoner` dado -> uma chamada a mais ao
       `reasoner`; se ela falhar ou faltar teto, vale a resposta do primeiro.
     """
-    user = _user_message(title, snippet)
+    user = _user_message(title, snippet, published_at)
     for provider in providers:
         if not budget.take():
             return AnalysisOutcome("deferred", error_code="budget")
