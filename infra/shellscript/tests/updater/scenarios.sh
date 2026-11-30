@@ -111,3 +111,85 @@ s08_first_install_bad_release_is_not_recorded() {
     check "nenhuma versao gravada" "(nenhuma)" "$(installed_version)"
     check "terminou com erro" "erro" "$(exit_kind)"
 }
+
+# --- vouchers (ADR-0017): a pasta de estado e a configuracao na VM ---
+# CONFIG_DIR vem do lib.sh (a pasta do certificado TLS, onde o script instala a configuracao).
+# shellcheck disable=SC2154
+
+UNIT=/etc/systemd/system/probekit.service
+
+s10_unit_has_the_state_directory_and_no_voucher_path() {
+    reset_world
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    run_updater
+    check "a unidade pede a pasta de estado ao systemd" "1" "$(grep -c '^StateDirectory=probekit$' "$UNIT")"
+    check "a configuracao opcional vem de um EnvironmentFile com o '-'" "1" "$(grep -c "^EnvironmentFile=-$CONFIG_DIR/vouchers.env\$" "$UNIT")"
+    check "o caminho do arquivo dos vouchers nao esta escrito na unidade (a API o deriva do STATE_DIRECTORY)" "0" "$(grep -c 'VOUCHERS_FILE\|/var/lib' "$UNIT")"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}
+
+s11_voucher_files_from_tmp_are_installed_with_safe_permissions() {
+    reset_world
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    printf 'COSMOS_ENDPOINT=https://exemplo.invalid\n' >/tmp/vouchers.env
+    printf -- '-----BEGIN PRIVATE KEY-----\nsegredo-de-teste\n' >/tmp/entra-client.pem
+    run_updater
+    check "configuracao instalada (primeira linha)" "COSMOS_ENDPOINT=https://exemplo.invalid" "$(head -n1 "$CONFIG_DIR/vouchers.env")"
+    check "o script acrescenta o caminho do certificado (o workflow nao escreve caminho nenhum)" "AZURE_CLIENT_CERTIFICATE_PATH=$CONFIG_DIR/entra-client.pem" "$(tail -n1 "$CONFIG_DIR/vouchers.env")"
+    check "certificado instalado" "-----BEGIN PRIVATE KEY-----" "$(head -n1 "$CONFIG_DIR/entra-client.pem")"
+    check "permissao da configuracao" "600" "$(stat -c %a "$CONFIG_DIR/vouchers.env")"
+    check "permissao do certificado" "600" "$(stat -c %a "$CONFIG_DIR/entra-client.pem")"
+    check "dono do certificado" "probekit" "$(stat -c %U "$CONFIG_DIR/entra-client.pem")"
+    check "dono da configuracao" "probekit" "$(stat -c %U "$CONFIG_DIR/vouchers.env")"
+    check "os temporarios foram apagados" "0" "$(find /tmp -maxdepth 1 \( -name vouchers.env -o -name entra-client.pem \) | wc -l)"
+    check "o conteudo do certificado nao vai para a unidade do systemd" "0" "$(grep -c 'PRIVATE KEY\|segredo-de-teste' "$UNIT")"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}
+
+s12_without_voucher_files_in_tmp_the_installed_ones_are_untouched() {
+    reset_world
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    echo "ja existia" >"$CONFIG_DIR/vouchers.env"
+    run_updater
+    check "configuracao anterior intacta" "ja existia" "$(cat "$CONFIG_DIR/vouchers.env")"
+    check "sem certificado no tmp, nenhum e criado" "0" "$(find "$CONFIG_DIR" -name entra-client.pem | wc -l)"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}
+
+s13_a_new_voucher_config_replaces_the_old_one() {
+    reset_world
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    echo "antiga" >"$CONFIG_DIR/vouchers.env"
+    echo "nova" >/tmp/vouchers.env
+    run_updater
+    check "a configuracao nova vale" "nova" "$(head -n1 "$CONFIG_DIR/vouchers.env")"
+    check "a linha do caminho do certificado aparece uma vez so" "1" "$(grep -c '^AZURE_CLIENT_CERTIFICATE_PATH=' "$CONFIG_DIR/vouchers.env")"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}
+
+s14_only_the_voucher_file_that_arrived_is_installed() {
+    reset_world
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    echo "so-o-certificado" >/tmp/entra-client.pem
+    run_updater
+    check "o certificado foi instalado" "so-o-certificado" "$(cat "$CONFIG_DIR/entra-client.pem")"
+    check "a configuracao nao foi criada do nada" "0" "$(find "$CONFIG_DIR" -name vouchers.env | wc -l)"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}
+
+s15_voucher_files_are_installed_even_when_the_release_is_already_current() {
+    reset_world
+    seed_installed v1.0.0 good
+    make_release v1.0.0 good
+    set_latest v1.0.0
+    echo "chegou" >/tmp/vouchers.env
+    run_updater
+    check "nenhum download" "0" "$(download_count v1.0.0)"
+    check "a configuracao chegou mesmo sem versao nova" "chegou" "$(head -n1 "$CONFIG_DIR/vouchers.env")"
+    check "terminou sem erro" "zero" "$(exit_kind)"
+}

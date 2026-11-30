@@ -13,6 +13,14 @@ UPDATER_PATH="/usr/local/sbin/autodeploy-api-go.sh"
 TLS_CERT_FILE="/etc/probekit/origin-ca.pem"
 TLS_KEY_FILE="/etc/probekit/origin-ca-key.pem"
 CORS_ALLOWED_ORIGINS="https://probekit.cc,https://www.probekit.cc"
+# O arquivo dos vouchers mora na pasta de estado do servico (StateDirectory do systemd),
+# nunca em memoria (ADR-0017). O systemd informa a pasta ao processo em STATE_DIRECTORY e a
+# API deriva o arquivo dela, entao o caminho nao fica escrito aqui.
+STATE_DIR_NAME="probekit"
+# Configuracao do Cosmos e certificado do Entra: chegam em /tmp pelo workflow e ficam ao lado
+# do certificado TLS, na mesma pasta.
+VOUCHERS_ENV_FILE="$(dirname "$TLS_CERT_FILE")/vouchers.env"
+ENTRA_CLIENT_CERT_FILE="$(dirname "$TLS_CERT_FILE")/entra-client.pem"
 METADATA_ADDRESS="http://169.254.169.254"
 
 
@@ -79,6 +87,26 @@ install_tls_files() {
 
     log "arquivo de certificado ou chave nao movido para" "$TLS_CERT_FILE" "$TLS_KEY_FILE" >&2
     exit 1
+}
+
+# Instala, se chegaram, a configuracao do Cosmos e o certificado do Entra. Cada um e
+# independente e opcional: sem arquivo novo em /tmp, o que ja esta instalado nao muda.
+# Ambos com permissao 0600 e dono o usuario do servico; nada disso vai para a unidade.
+install_vouchers_files() {
+    if [ -f "/tmp/vouchers.env" ]; then
+        install -D -o "$APP_USER" -g "$APP_USER" -m 0600 "/tmp/vouchers.env" "$VOUCHERS_ENV_FILE"
+        # O caminho do certificado e do conhecimento desta VM: o script o acrescenta, e o
+        # workflow nao precisa escrever caminho nenhum.
+        printf 'AZURE_CLIENT_CERTIFICATE_PATH=%s\n' "$ENTRA_CLIENT_CERT_FILE" >>"$VOUCHERS_ENV_FILE"
+        rm -f "/tmp/vouchers.env"
+        log "configuracao dos vouchers instalada em" "$VOUCHERS_ENV_FILE"
+    fi
+
+    if [ -f "/tmp/entra-client.pem" ]; then
+        install -D -o "$APP_USER" -g "$APP_USER" -m 0600 "/tmp/entra-client.pem" "$ENTRA_CLIENT_CERT_FILE"
+        rm -f "/tmp/entra-client.pem"
+        log "certificado do Entra instalado em" "$ENTRA_CLIENT_CERT_FILE"
+    fi
 }
 
 install_dependencies() {
@@ -158,6 +186,8 @@ Environment="TLS_CERT_FILE=$TLS_CERT_FILE"
 Environment="TLS_KEY_FILE=$TLS_KEY_FILE"
 Environment="CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS"
 Environment="ORIGIN_REGION=$ORIGIN_REGION"
+StateDirectory=$STATE_DIR_NAME
+EnvironmentFile=-$VOUCHERS_ENV_FILE
 Environment="ORIGIN_HOSTNAME=$ORIGIN_HOSTNAME"
 Environment="ORIGIN_DISPLAY_NAME=$ORIGIN_DISPLAY_NAME"
 ExecStart=$BIN_PATH
@@ -253,6 +283,7 @@ main() {
         install_tls_files
     fi
     check_tls_files
+    install_vouchers_files
 
     install_dependencies
     allow_icmp

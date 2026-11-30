@@ -189,6 +189,39 @@ jobs:
           scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/probekit.pem ~/.ssh/origin-ca.pem ubuntu@$VM_API_02:/tmp/origin-ca.pem
           scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/probekit.pem ~/.ssh/origin-ca-key.pem ubuntu@$VM_API_02:/tmp/origin-ca-key.pem
 
+      - name: Write voucher settings and Entra certificate to VMs
+        env:
+          ENTRA_CLIENT_CERT: ${{ secrets.API_ENTRA_CLIENT_CERT }}
+          ENTRA_CLIENT_ID: ${{ secrets.API_ENTRA_CLIENT_ID }}
+          ENTRA_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          COSMOS_ENDPOINT: ${{ secrets.COSMOS_ENDPOINT }}
+          COSMOS_DATABASE: ${{ vars.COSMOS_DATABASE }}
+          COSMOS_CONTAINER: ${{ vars.COSMOS_CONTAINER }}
+        run: |
+          # A leitura do Cosmos só liga quando todos os valores existem. Sem eles, a API sobe
+          # do mesmo jeito e a rota serve o arquivo que houver (ADR-0017).
+          for name in ENTRA_CLIENT_CERT ENTRA_CLIENT_ID ENTRA_TENANT_ID COSMOS_ENDPOINT COSMOS_DATABASE COSMOS_CONTAINER; do
+            if [ -z "${!name}" ]; then
+              echo "vouchers: $name vazio; a leitura do Cosmos fica desligada nesta rodada"
+              exit 0
+            fi
+          done
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$ENTRA_CLIENT_CERT" > ~/.ssh/entra-client.pem
+          {
+            printf 'COSMOS_ENDPOINT=%s\n' "$COSMOS_ENDPOINT"
+            printf 'COSMOS_DATABASE=%s\n' "$COSMOS_DATABASE"
+            printf 'COSMOS_CONTAINER=%s\n' "$COSMOS_CONTAINER"
+            printf 'AZURE_TENANT_ID=%s\n' "$ENTRA_TENANT_ID"
+            printf 'AZURE_CLIENT_ID=%s\n' "$ENTRA_CLIENT_ID"
+          } > ~/.ssh/vouchers.env
+          for ip in "$VM_API_01" "$VM_API_02"; do
+            scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/probekit.pem ~/.ssh/entra-client.pem "ubuntu@$ip:/tmp/entra-client.pem"
+            scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/probekit.pem ~/.ssh/vouchers.env "ubuntu@$ip:/tmp/vouchers.env"
+          done
+          rm -f ~/.ssh/entra-client.pem ~/.ssh/vouchers.env
+
       - name: Execute deploy api go in first vm
         run: |
           ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/probekit.pem ubuntu@$VM_API_01 'sudo bash -s' < ../shellscript/deploy-api-go.sh
