@@ -10,6 +10,7 @@ BIN_PATH="$APP_DIR/api-service-golang"
 VERSION_FILE="$APP_DIR/VERSION"
 BAD_VERSION_FILE="$APP_DIR/BAD_VERSION"
 UPDATER_PATH="/usr/local/sbin/autodeploy-api-go.sh"
+SERVICE_FILE="/etc/systemd/system/probekit.service"
 TLS_CERT_FILE="/etc/probekit/origin-ca.pem"
 TLS_KEY_FILE="/etc/probekit/origin-ca-key.pem"
 CORS_ALLOWED_ORIGINS="https://probekit.cc,https://www.probekit.cc"
@@ -109,6 +110,20 @@ install_vouchers_files() {
     fi
 }
 
+# Impressao digital do que o processo da API le ao iniciar: a unidade do systemd, o arquivo
+# de ambiente e o certificado do Entra. Um processo so enxerga isso quando nasce; se a
+# impressao mudou entre o inicio e o fim da rodada, o servico precisa reiniciar.
+service_fingerprint() {
+    local file
+    for file in "$SERVICE_FILE" "$VOUCHERS_ENV_FILE" "$ENTRA_CLIENT_CERT_FILE"; do
+        if [ -f "$file" ]; then
+            sha256sum "$file"
+        else
+            echo "ausente $file"
+        fi
+    done | sha256sum | cut -d' ' -f1
+}
+
 install_dependencies() {
     if command -v jq >/dev/null 2>&1; then
         return 0
@@ -174,7 +189,7 @@ install_binary() {
 }
 
 write_api_service() {
-    cat << EOF > /etc/systemd/system/probekit.service
+    cat << EOF > "$SERVICE_FILE"
 [Unit]
 Description=Probekit API
 After=network.target
@@ -278,6 +293,9 @@ main() {
     TMP_DIR=$(mktemp -d)
     trap 'rm -rf "$TMP_DIR"' EXIT
 
+    local fingerprint_before fingerprint_after
+    fingerprint_before=$(service_fingerprint)
+
     ensure_user_and_dir
     if [ -f "/tmp/origin-ca.pem" ] && [ -f "/tmp/origin-ca-key.pem" ]; then
         install_tls_files
@@ -317,7 +335,12 @@ main() {
     fi
     write_autodeploy_units
 
-    if [ "$changed" = true ] || ! systemctl is-active --quiet probekit; then
+    fingerprint_after=$(service_fingerprint)
+    if [ "$fingerprint_before" != "$fingerprint_after" ]; then
+        log "a unidade, o ambiente ou o certificado do Entra mudaram; reiniciando para ler de novo"
+    fi
+
+    if [ "$changed" = true ] || [ "$fingerprint_before" != "$fingerprint_after" ] || ! systemctl is-active --quiet probekit; then
         systemctl restart probekit
     fi
 
