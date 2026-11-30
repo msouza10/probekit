@@ -46,7 +46,6 @@ describe("AnimatedRoutes em /voucher", () => {
               source_name: "Fonte",
             },
           ],
-          next_cursor: null,
         }),
       ),
     )

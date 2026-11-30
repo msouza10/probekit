@@ -25,29 +25,19 @@ import {
 } from "@/lib/voucherFilters"
 import { isEnded } from "@/lib/vouchers"
 
-// A API entrega no máximo 50 por pedido e só pagina por cursor, sem total.
-// A página busca todos os lotes e pagina aqui, o que também faz o filtro valer
-// para a lista inteira. O teto de pedidos evita um laço se a API se perder.
-const FETCH_SIZE = 50
-const MAX_REQUESTS = 20
+// A API entrega a lista inteira em um documento só (ADR-0017). A página pagina
+// aqui, o que também faz o filtro valer para a lista inteira.
 const PAGE_SIZE = 12
 
 async function fetchAll(): Promise<VoucherItem[]> {
+  const data = await getVouchers()
+  // O id é a âncora de cada linha: um item repetido não pode aparecer duas vezes.
   const seen = new Set<string>()
-  const items: VoucherItem[] = []
-  let cursor: string | undefined
-  for (let request = 0; request < MAX_REQUESTS; request += 1) {
-    const data = await getVouchers({ limit: FETCH_SIZE, cursor })
-    for (const item of data.items) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id)
-        items.push(item)
-      }
-    }
-    if (!data.next_cursor) break
-    cursor = data.next_cursor
-  }
-  return items
+  return data.items.filter((item) => {
+    if (seen.has(item.id)) return false
+    seen.add(item.id)
+    return true
+  })
 }
 
 type Load =

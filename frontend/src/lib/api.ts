@@ -56,7 +56,6 @@ export interface VouchersResponse {
   last_collected_at: string
   generated_at: string
   items: VoucherItem[]
-  next_cursor: string | null
 }
 
 export interface ApiError {
@@ -167,16 +166,12 @@ export async function runDnsLookup(
   }
 }
 
-export async function getVouchers(
-  opts: { limit?: number; cursor?: string } = {},
-): Promise<VouchersResponse> {
-  const params = new URLSearchParams()
-  if (opts.limit !== undefined) params.set("limit", String(opts.limit))
-  if (opts.cursor) params.set("cursor", opts.cursor)
-  const query = params.toString()
-
+// O documento único com todos os itens (ADR-0017): sem `limit` nem `cursor`, e a
+// mesma URL para a Home e para a página, o que deixa o cache de borda com uma só
+// entrada.
+export async function getVouchers(): Promise<VouchersResponse> {
   try {
-    const res = await fetch(apiUrl(`/api/vouchers${query ? `?${query}` : ""}`))
+    const res = await fetch(apiUrl("/api/vouchers"))
     const data = await res.json()
 
     if (!res.ok) {

@@ -23,7 +23,7 @@ export function useFeaturedVoucher(): FeaturedVoucher | null {
     // Com os vouchers desligados no build, a Home nem chama a API.
     if (!vouchersEnabled()) return
     let active = true
-    getVouchers({ limit: 20 }).then(
+    getVouchers().then(
       (data) => {
         const today = new Date()
         const item = pickBannerItem(data.items, today)

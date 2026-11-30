@@ -221,18 +221,12 @@ export function mockItems(now: Date): MockItem[] {
   return items
 }
 
-/** Uma página da lista; o cursor é só o ponto onde a página anterior parou. */
-export function mockVouchersPage(now: Date, limit: number, cursor?: string) {
-  const all = mockItems(now)
-  const start = cursor ? Number(cursor.replace(/^o/, "")) : 0
-  const from = Number.isInteger(start) && start >= 0 ? start : 0
-  const slice = all.slice(from, from + limit)
-  const next = from + limit
+/** O documento único da API (ADR-0017): todos os itens, sem `limit` nem `cursor`. */
+export function mockVouchersDocument(now: Date) {
   return {
     last_collected_at: new Date(now.getTime() - 12 * 60_000).toISOString(),
     generated_at: now.toISOString(),
-    items: slice,
-    next_cursor: next < all.length ? `o${next}` : null,
+    items: mockItems(now),
   }
 }
 
@@ -245,17 +239,8 @@ export function mockVouchersPlugin(): Plugin {
       server.middlewares.use((req, res, next) => {
         const url = new URL(req.url ?? "/", "http://localhost")
         if (url.pathname !== "/api/vouchers") return next()
-        const limit = Math.min(
-          Math.max(Number(url.searchParams.get("limit")) || 20, 1),
-          50,
-        )
-        const body = mockVouchersPage(
-          new Date(),
-          limit,
-          url.searchParams.get("cursor") ?? undefined,
-        )
         res.setHeader("Content-Type", "application/json")
-        res.end(JSON.stringify(body))
+        res.end(JSON.stringify(mockVouchersDocument(new Date())))
       })
     },
   }

@@ -40,7 +40,6 @@ describe("getVouchers e o formato da resposta", () => {
       last_collected_at: "2026-11-24T14:00:12Z",
       generated_at: "2026-11-24T14:05:00Z",
       items: [],
-      next_cursor: null,
     })
 
     await expect(getVouchers()).resolves.toMatchObject({ items: [] })
