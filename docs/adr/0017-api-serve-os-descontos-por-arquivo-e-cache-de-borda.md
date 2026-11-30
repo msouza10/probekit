@@ -42,7 +42,7 @@ Cada item tem os campos que a ADR-0015 define (sem `snippet`, `reason`, `confide
 
 ### (b) A resposta fica pronta num arquivo no disco
 
-A rotina de atualização grava a resposta **já montada** no arquivo que a variável `VOUCHERS_FILE` indica, e a rota apenas a serve (`http.ServeContent`, que trata `If-Modified-Since` e devolve `304`). A pasta é a **pasta de estado do serviço**, criada pela diretiva `StateDirectory` da unidade do systemd com o dono certo, e **não** um sistema de arquivos em memória (`/run`, `/dev/shm`). O repositório cita só o nome da variável, nunca o valor.
+A rotina de atualização grava a resposta **já montada** em `vouchers.json`, dentro da pasta de estado do serviço, e a rota apenas a serve (`http.ServeContent`, que trata `If-Modified-Since` e devolve `304`). A pasta é a **pasta de estado do serviço**, criada pela diretiva `StateDirectory` da unidade do systemd com o dono certo, e **não** um sistema de arquivos em memória (`/run`, `/dev/shm`). O systemd informa a pasta ao processo pela variável `STATE_DIRECTORY`, e a API deriva o arquivo dela; `VOUCHERS_FILE`, se definida, sobrescreve (desenvolvimento e testes). Assim o caminho não está escrito em nenhum arquivo do repositório.
 
 - A gravação é **atômica**: escreve num arquivo temporário na mesma pasta e troca o nome (`os.Rename`). Quem lê vê o arquivo antigo inteiro ou o novo inteiro, nunca um pedaço, e não há trava no código.
 - Nada do conteúdo fica em estrutura de memória do processo. Quem mantém os arquivos mais lidos na RAM é o cache de páginas do Linux, que os descarta sozinho se a memória faltar.
