@@ -332,7 +332,9 @@ describe("vigentes, encerrados e sem data", () => {
     renderPagina()
     const artigo = await screen.findByRole("article")
 
-    expect(within(artigo).getByText(/sem data de término/i)).toBeInTheDocument()
+    expect(
+      within(artigo).getByText(/por tempo indeterminado/i),
+    ).toBeInTheDocument()
   })
 })
 
