@@ -192,11 +192,15 @@ func TestVouchersRouteCORS(t *testing.T) {
 func TestVouchersRouteHasItsOwnRateLimiter(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vouchers.json")
 	_ = os.WriteFile(path, []byte(voucherDoc), 0o644)
-	client, addr := vouchersServer(t, "VOUCHERS_FILE="+path)
+	client, addr := vouchersServer(t, "VOUCHERS_FILE="+path, "CORS_ALLOWED_ORIGINS="+allowedOrigin)
+
+	// Uma origem fora da lista: o `WithCORS` externo não a autoriza, e mesmo assim o
+	// navegador dela precisa conseguir ler o erro `rate_limited`.
+	foreign := map[string]string{"Origin": "https://outro-site.example"}
 
 	var lastOK, firstBlocked int
 	for i := 1; i <= 55; i++ {
-		res, body := getVouchers(t, client, addr, "/api/vouchers", nil)
+		res, body := getVouchers(t, client, addr, "/api/vouchers", foreign)
 		if res.StatusCode == http.StatusOK {
 			lastOK = i
 			continue
@@ -208,6 +212,9 @@ func TestVouchersRouteHasItsOwnRateLimiter(t *testing.T) {
 			}
 			if got := res.Header.Get("Cache-Control"); got != "no-store" {
 				t.Errorf("Cache-Control do 429 = %q, want no-store (um 429 guardado na borda bloquearia todo mundo)", got)
+			}
+			if got := res.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+				t.Errorf("Access-Control-Allow-Origin do 429 = %q, want * (o navegador de qualquer origem precisa ler rate_limited)", got)
 			}
 		}
 	}

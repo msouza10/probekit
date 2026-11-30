@@ -58,6 +58,17 @@ func Vouchers(path string, sMaxAge time.Duration) http.Handler {
 	})
 }
 
+// PublicCORS marca todas as respostas de `next` com `Access-Control-Allow-Origin: *`.
+// Serve para pôr a política de CORS público POR FORA do limitador de requisições:
+// um `429` sai antes de `Vouchers`, e sem isso o navegador de uma origem fora da lista
+// não conseguiria ler o erro `rate_limited`. O CORS das outras rotas não passa por aqui.
+func PublicCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // voucherError escreve um erro no contrato padrão {error, code}, sem cache.
 func voucherError(w http.ResponseWriter, status int, message, code string) {
 	w.Header().Set("Cache-Control", "no-store")

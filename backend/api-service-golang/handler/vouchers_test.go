@@ -224,6 +224,25 @@ func TestVouchersPathThatIsNotAFileAnswers500AndIsNeverCached(t *testing.T) {
 	}
 }
 
+// A política pública fica por fora do limitador: mesmo quando quem responde é o
+// limitador (um 429) e o handler de vouchers nem chega a rodar, o cabeçalho sai.
+func TestPublicCORSMarksTheResponseEvenWhenTheInnerHandlerRefuses(t *testing.T) {
+	refuses := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+
+	rec := serve(handler.PublicCORS(refuses), http.MethodGet, "/api/vouchers", map[string]string{
+		"Origin": "https://outro-site.example",
+	})
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Errorf("status = %d, want 429 (o PublicCORS não pode mudar a resposta)", rec.Code)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want *", got)
+	}
+}
+
 func TestVouchersDoesNotLeakThePathInErrors(t *testing.T) {
 	caminho := filepath.Join(t.TempDir(), "segredo-interno", "vouchers.json")
 	h := handler.Vouchers(caminho, 300*time.Second)

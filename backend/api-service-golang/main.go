@@ -102,7 +102,8 @@ func main() {
 	// de atualização grava (ADR-0017). Tem limitador próprio e cache de borda.
 	if voucherFile := os.Getenv("VOUCHERS_FILE"); voucherFile != "" {
 		sMaxAge := voucherSMaxAge(os.Getenv("VOUCHERS_SMAXAGE_SECONDS"))
-		http.Handle("/api/vouchers", rateLimited(utils.NewRateLimiter())(handler.Vouchers(voucherFile, sMaxAge)))
+		// O CORS público fica por fora do limitador, para o `429` também levá-lo.
+		http.Handle("/api/vouchers", handler.PublicCORS(rateLimited(utils.NewRateLimiter())(handler.Vouchers(voucherFile, sMaxAge))))
 		log.Printf("vouchers endpoint - /api/vouchers (s-maxage %s)", sMaxAge)
 	} else {
 		log.Println("vouchers endpoint desligado: VOUCHERS_FILE vazio")
