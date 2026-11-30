@@ -17,7 +17,8 @@ UPDATER_EXIT=0
 
 reset_world() {
     rm -rf "$WORLD" /opt/probekit /etc/probekit /usr/local/sbin/autodeploy-api-go.sh \
-        /etc/systemd/system/probekit.service /var/lock/probekit-deploy.lock
+        /etc/systemd/system/probekit.service /var/lock/probekit-deploy.lock \
+        /tmp/vouchers.env /tmp/entra-client.pem
     mkdir -p "$WORLD"/releases "$WORLD"/log "$WORLD"/state \
         /etc/probekit /etc/systemd/system /etc/sysctl.d /usr/local/sbin
     echo dummy >/etc/probekit/origin-ca.pem
