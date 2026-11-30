@@ -89,6 +89,47 @@ func TestVouchersRouteIsOffWithoutTheFileVariable(t *testing.T) {
 	}
 }
 
+// O systemd define STATE_DIRECTORY sozinho para um serviço com StateDirectory=. A API
+// deriva o arquivo de lá, então o caminho não precisa estar escrito em nenhum arquivo do
+// repositório; VOUCHERS_FILE continua valendo como sobrescrita.
+func TestVouchersRouteUsesTheSystemdStateDirectoryWhenThereIsNoFileVariable(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "vouchers.json"), []byte(voucherDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client, addr := vouchersServer(t, "STATE_DIRECTORY="+dir) // sem VOUCHERS_FILE
+
+	res, body := getVouchers(t, client, addr, "/api/vouchers", nil)
+
+	if res.StatusCode != http.StatusOK || body != voucherDoc {
+		t.Errorf("status = %d, corpo = %s, want 200 com o vouchers.json da pasta de estado", res.StatusCode, body)
+	}
+}
+
+func TestVouchersRouteStateDirectoryWithoutTheFileAnswers503(t *testing.T) {
+	client, addr := vouchersServer(t, "STATE_DIRECTORY="+t.TempDir())
+
+	res, body := getVouchers(t, client, addr, "/api/vouchers", nil)
+
+	if res.StatusCode != http.StatusServiceUnavailable || errorCode(t, body) != "vouchers_unavailable" {
+		t.Errorf("status = %d, corpo = %s, want 503 vouchers_unavailable (a rota existe, o arquivo ainda não)", res.StatusCode, body)
+	}
+}
+
+func TestVouchersFileVariableWinsOverTheStateDirectory(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "vouchers.json"), []byte(`{"origem":"pasta-de-estado"}`), 0o644)
+	explicit := filepath.Join(t.TempDir(), "explicito.json")
+	_ = os.WriteFile(explicit, []byte(voucherDoc), 0o644)
+	client, addr := vouchersServer(t, "STATE_DIRECTORY="+dir, "VOUCHERS_FILE="+explicit)
+
+	_, body := getVouchers(t, client, addr, "/api/vouchers", nil)
+
+	if body != voucherDoc {
+		t.Errorf("corpo = %s, want o arquivo de VOUCHERS_FILE (a sobrescrita explícita vale)", body)
+	}
+}
+
 func TestVouchersRouteAnswers503UntilTheFileExistsThenServesIt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vouchers.json")
 	client, addr := vouchersServer(t, "VOUCHERS_FILE="+path)

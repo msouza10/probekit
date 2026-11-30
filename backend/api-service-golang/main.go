@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -104,14 +105,14 @@ func main() {
 
 	// A rota dos vouchers só existe quando VOUCHERS_FILE aponta o arquivo que a rotina
 	// de atualização grava (ADR-0017). Tem limitador próprio e cache de borda.
-	if voucherFile := os.Getenv("VOUCHERS_FILE"); voucherFile != "" {
+	if voucherFile := voucherFilePath(); voucherFile != "" {
 		sMaxAge := voucherSMaxAge(os.Getenv("VOUCHERS_SMAXAGE_SECONDS"))
 		// O CORS público fica por fora do limitador, para o `429` também levá-lo.
 		http.Handle("/api/vouchers", handler.PublicCORS(rateLimited(utils.NewRateLimiter())(handler.Vouchers(voucherFile, sMaxAge))))
 		log.Printf("vouchers endpoint - /api/vouchers (s-maxage %s)", sMaxAge)
 		startVoucherRefresher(voucherFile)
 	} else {
-		log.Println("vouchers endpoint desligado: VOUCHERS_FILE vazio")
+		log.Println("vouchers endpoint desligado: sem VOUCHERS_FILE nem STATE_DIRECTORY")
 	}
 
 	certFile, keyFile, err := utils.TLSFilesFromEnv()
@@ -160,6 +161,21 @@ func startVoucherRefresher(path string) {
 	refresher := &voucher.Refresher{Source: source, Path: path, Max: voucher.DefaultMax}
 	go refresher.Run(context.Background(), 5*time.Minute)
 	log.Println("vouchers: atualização do arquivo a cada 5 minutos")
+}
+
+// voucherFilePath diz onde está o arquivo do documento de vouchers: VOUCHERS_FILE, se
+// estiver definida (uma sobrescrita explícita), ou `vouchers.json` dentro de
+// STATE_DIRECTORY, que o systemd define sozinho para um serviço com `StateDirectory=`.
+// Assim o caminho não precisa estar escrito em nenhum arquivo do repositório. Vazio
+// significa que a rota não existe.
+func voucherFilePath() string {
+	if path := os.Getenv("VOUCHERS_FILE"); path != "" {
+		return path
+	}
+	if dir := os.Getenv("STATE_DIRECTORY"); dir != "" {
+		return filepath.Join(dir, "vouchers.json")
+	}
+	return ""
 }
 
 // voucherSMaxAge lê VOUCHERS_SMAXAGE_SECONDS: por quanto tempo a Cloudflare pode
