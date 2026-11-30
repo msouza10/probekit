@@ -22,7 +22,7 @@ coletor (Azure, de hora em hora) ──▶ Cosmos DB ──▶ API Go (OCI, a ca
 Cada passo diz de quem é. Os que mexem em credencial ou em produção são do criador.
 
 1. **O coletor roda** e há itens no Cosmos (Data Explorer → `vouchers` → Items). Se os itens são de antes da limpeza de datas e fornecedor, apague-os no Data Explorer: a próxima execução recoleta já limpos.
-2. **A release da API com a rota está instalada nas VMs.** A rota só existe quando `VOUCHERS_FILE` está definida, e o script de deploy a define. Sem a leitura do Cosmos ainda, ela responde `503`.
+2. **A release da API com a rota está instalada nas VMs.** A rota só existe quando a API sabe onde fica o arquivo: o script de deploy dá ao serviço uma pasta de estado (`StateDirectory`), e a API deriva o arquivo de `STATE_DIRECTORY`, que o systemd define; `VOUCHERS_FILE` só sobrescreve. Sem a leitura do Cosmos ainda, a rota responde `503`.
 3. **O app do Entra para a API ler o banco** (criador):
    - registre um app (por exemplo `probekit-api-reader`) e gere um certificado: `openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout chave.pem -out cert.pem -subj "/CN=probekit-api-reader"`;
    - cadastre só o `cert.pem` (a parte pública) no app, em _Certificates & secrets_;
@@ -31,7 +31,7 @@ Cada passo diz de quem é. Os que mexem em credencial ou em produção são do c
 4. **Cadastre no ambiente `production` do GitHub** (nomes, não valores):
    - Secrets: `API_ENTRA_CLIENT_CERT` (o PEM com certificado e chave), `API_ENTRA_CLIENT_ID`, `COSMOS_ENDPOINT` e `AZURE_TENANT_ID` (este já existe).
    - Variables: `COSMOS_DATABASE` e `COSMOS_CONTAINER`.
-5. **Rode o "Deploy API".** O passo "Write voucher settings and Entra certificate to VMs" envia os dois arquivos às VMs; se faltar algum dos valores, ele diz qual e sai sem erro. O script instala a configuração e o certificado com permissão `0600`.
+5. **Rode o "Deploy API".** O passo "Write voucher settings and Entra certificate to VMs" envia os dois arquivos às VMs; se faltar algum dos valores, ele diz qual e sai sem erro. O script instala a configuração e o certificado com permissão `0600` e acrescenta à configuração o caminho do certificado.
 6. **Confira** (seção 3). Na primeira rodada, o arquivo aparece em até 5 minutos.
 7. **Cloudflare:** rode o experimento do `s-maxage` (ADR-0017, _Validação_), apague as regras de cache de teste do painel e aplique a regra do Terraform (`infra/terraform/cloudflare/cache.tf`). O token da Cloudflare do Terraform precisa da permissão de editar regras de cache da zona.
 8. **Ligue o site:** crie a variável do repositório `VITE_ENABLE_VOUCHERS` com o valor `true` e rode o _Deploy Frontend_ (o próximo agendado também a lê). Só então a página, o item do menu e o destaque da Home vão ao ar.
@@ -71,5 +71,5 @@ Cada passo diz de quem é. Os que mexem em credencial ou em produção são do c
 
 - **Esconder o site:** apague a variável `VITE_ENABLE_VOUCHERS` e publique de novo.
 - **Parar de ler o Cosmos:** remova os valores do ambiente `production` e rode o "Deploy API" (o passo diz que a leitura fica desligada). A API segue servindo o arquivo que existir.
-- **Tirar a rota:** a rota só existe com `VOUCHERS_FILE`; sem ela, `/api/vouchers` responde `404`.
+- **Tirar a rota:** a rota só existe com `STATE_DIRECTORY` (o systemd) ou `VOUCHERS_FILE`; sem as duas, `/api/vouchers` responde `404`.
 - **Tirar o cache de borda:** apague a regra de cache ou apague `cache.tf` e aplique.
