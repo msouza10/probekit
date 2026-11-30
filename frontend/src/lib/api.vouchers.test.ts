@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { getVouchers } from "./api"
 
 /*
- * getVouchers: o cliente de GET /api/vouchers. Mesmo contrato de erro do
- * runPing e do runDnsLookup: a promessa rejeita com `{ error, code }`.
+ * getVouchers: o cliente de GET /api/vouchers. A API devolve um documento único
+ * (ADR-0017), sem `limit` nem `cursor`. Mesmo contrato de erro do runPing e do
+ * runDnsLookup: a promessa rejeita com `{ error, code }`.
  */
 
 const body = {
   last_collected_at: "2026-11-24T14:00:12Z",
   generated_at: "2026-11-24T14:05:00Z",
   items: [],
-  next_cursor: null,
 }
 
 function mockFetch(resposta: unknown, status = 200) {
@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 describe("getVouchers", () => {
-  it("chama /api/vouchers com a base da API, sem '?' quando não há opções", async () => {
+  it("chama /api/vouchers com a base da API", async () => {
     vi.stubEnv("VITE_API_BASE_URL", "https://api.probekit.cc")
     const fetchMock = mockFetch(body)
 
@@ -52,39 +52,29 @@ describe("getVouchers", () => {
     expect(urlChamada(fetchMock)).toBe("/api/vouchers")
   })
 
-  it("manda limit e cursor, e codifica o cursor", async () => {
-    vi.stubEnv("VITE_API_BASE_URL", "")
+  it("nunca manda query string: a mesma URL serve a Home e a página, e o cache de borda guarda uma cópia só", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.probekit.cc")
     const fetchMock = mockFetch(body)
 
-    await getVouchers({ limit: 20, cursor: "a b+c/=" })
+    await getVouchers()
+    await getVouchers()
 
-    expect(urlChamada(fetchMock)).toBe(
-      "/api/vouchers?limit=20&cursor=a+b%2Bc%2F%3D",
-    )
-  })
-
-  it("só limit, ou só cursor, também funciona", async () => {
-    vi.stubEnv("VITE_API_BASE_URL", "")
-    const porLimite = mockFetch(body)
-    await getVouchers({ limit: 5 })
-    expect(urlChamada(porLimite)).toBe("/api/vouchers?limit=5")
-
-    const porCursor = mockFetch(body)
-    await getVouchers({ cursor: "abc" })
-    expect(urlChamada(porCursor)).toBe("/api/vouchers?cursor=abc")
+    for (const chamada of fetchMock.mock.calls as unknown[][]) {
+      expect(String(chamada[0])).not.toContain("?")
+    }
   })
 
   it("devolve o corpo da resposta", async () => {
-    mockFetch({ ...body, next_cursor: "proximo" })
+    mockFetch(body)
 
     const resposta = await getVouchers()
 
     expect(resposta.last_collected_at).toBe("2026-11-24T14:00:12Z")
-    expect(resposta.next_cursor).toBe("proximo")
+    expect(resposta.generated_at).toBe("2026-11-24T14:05:00Z")
     expect(resposta.items).toEqual([])
   })
 
-  it("rejeita com o erro padrão da API (503 antes da primeira carga)", async () => {
+  it("rejeita com o erro padrão da API (503 antes do primeiro arquivo)", async () => {
     mockFetch(
       { error: "Vouchers are not available yet", code: "vouchers_unavailable" },
       503,

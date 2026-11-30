@@ -38,11 +38,10 @@ const item = (over: Partial<VoucherItem> = {}): VoucherItem => ({
   ...over,
 })
 
-const pagina = (items: VoucherItem[], next_cursor: string | null = null) => ({
+const pagina = (items: VoucherItem[]) => ({
   last_collected_at: "2026-11-24T14:00:12Z",
   generated_at: "2026-11-24T14:05:00Z",
   items,
-  next_cursor,
 })
 
 /** Cada chamada ao fetch devolve a próxima resposta; depois da última, repete a última. */
@@ -56,9 +55,7 @@ function servir(...respostas: Array<{ corpo: unknown; status?: number }>) {
   return fetchMock
 }
 
-const ok = (items: VoucherItem[], next: string | null = null) => ({
-  corpo: pagina(items, next),
-})
+const ok = (items: VoucherItem[]) => ({ corpo: pagina(items) })
 
 function renderPagina(caminho = "/voucher") {
   return render(
@@ -381,24 +378,21 @@ describe("filtro por provider", () => {
   })
 })
 
-describe("busca de todos os lotes da API", () => {
-  it("segue o next_cursor até acabar e junta tudo numa lista só", async () => {
+describe("busca da lista na API", () => {
+  it("faz uma chamada só, sem query string, e mostra todos os itens", async () => {
     const fetchMock = servir(
-      ok([item({ id: "a", title: "Primeiro" })], "c1"),
-      ok([item({ id: "b", title: "Segundo" })], "c2"),
-      ok([item({ id: "c", title: "Terceiro" })], null),
+      ok([
+        item({ id: "a", title: "Primeiro" }),
+        item({ id: "b", title: "Segundo" }),
+        item({ id: "c", title: "Terceiro" }),
+      ]),
     )
     renderPagina()
     await screen.findAllByRole("article")
 
     expect(titulos()).toEqual(["Primeiro", "Segundo", "Terceiro"])
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(String((fetchMock.mock.calls[1] as unknown[])[0])).toContain(
-      "cursor=c1",
-    )
-    expect(String((fetchMock.mock.calls[2] as unknown[])[0])).toContain(
-      "cursor=c2",
-    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).not.toContain("?")
   })
 
   it("não tem botão Carregar mais, nem contagem, nem hora da coleta", async () => {
@@ -411,10 +405,12 @@ describe("busca de todos os lotes da API", () => {
     expect(screen.queryByText(/última coleta/i)).toBeNull()
   })
 
-  it("um id repetido entre lotes aparece uma vez só", async () => {
+  it("um id repetido na lista aparece uma vez só", async () => {
     servir(
-      ok([item({ id: "a", title: "Repetido" })], "c1"),
-      ok([item({ id: "a", title: "Repetido" })], null),
+      ok([
+        item({ id: "a", title: "Repetido" }),
+        item({ id: "a", title: "Repetido" }),
+      ]),
     )
     renderPagina()
     await screen.findAllByRole("article")
