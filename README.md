@@ -65,6 +65,10 @@ Configuração, por variáveis de ambiente:
 | `TLS_KEY_FILE` | sim | — | caminho da chave privada PEM |
 | `ADDR` | não | `:443` | endereço de escuta (`:8443` evita precisar de root) |
 | `CORS_ALLOWED_ORIGINS` | não | vazia | origens permitidas, separadas por vírgula (ex.: `https://probekit.cc,http://localhost:5173`); vazia = ninguém é liberado |
+| `VOUCHERS_FILE` | não | vazia | sobrescreve o arquivo do documento de descontos que a rota `/api/vouchers` serve (ADR-0017); por padrão a API usa `vouchers.json` dentro de `STATE_DIRECTORY`, que o systemd define para o serviço; sem nenhuma das duas, a rota não existe |
+| `VOUCHERS_SMAXAGE_SECONDS` | não | `300` | por quanto tempo a Cloudflare pode reaproveitar a resposta dos vouchers; vazio, inválido ou não positivo volta ao padrão |
+| `COSMOS_ENDPOINT`, `COSMOS_DATABASE`, `COSMOS_CONTAINER` | não | vazias | de onde a rotina lê os itens; sem as três, a rota só serve o arquivo que existir |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_CERTIFICATE_PATH` | não | vazias | credencial do Entra (principal de serviço com certificado) com que a rotina lê o Cosmos (ADR-0014); inválida ou incompleta, a API segue de pé sem atualizar o arquivo |
 
 O servidor fica disponível em `https://localhost:8443`. O certificado de teste não é confiável, então o `curl` precisa de `-k`.
 
