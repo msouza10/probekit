@@ -99,11 +99,11 @@ describe("Home", () => {
       "font-medium",
       "uppercase",
     )
-    // Todas as dez tecnologias têm logo real, em cor única (herda a cor do
+    // Todas as quinze tecnologias têm logo real, em cor única (herda a cor do
     // tema), e cada uma aparece duas vezes por causa do laço da faixa.
     const track = container.querySelector(".logo-cloud-track") as HTMLElement
     const items = Array.from(track.children)
-    expect(items).toHaveLength(20)
+    expect(items).toHaveLength(30)
     for (const item of items) {
       const svg = item.querySelector("svg")
       expect(svg).not.toBeNull()
@@ -114,11 +114,11 @@ describe("Home", () => {
     expect(oracle?.textContent).toBe("Oracle Cloud")
 
     // Só a primeira metade é lida por leitores de tela.
-    expect(items.slice(0, 10).some((i) => i.hasAttribute("aria-hidden"))).toBe(
+    expect(items.slice(0, 15).some((i) => i.hasAttribute("aria-hidden"))).toBe(
       false,
     )
     expect(
-      items.slice(10).every((i) => i.getAttribute("aria-hidden") === "true"),
+      items.slice(15).every((i) => i.getAttribute("aria-hidden") === "true"),
     ).toBe(true)
 
     // Com movimento reduzido a faixa para: a cópia some e a lista quebra linha,
@@ -126,12 +126,12 @@ describe("Home", () => {
     expect(track.className).toContain("motion-reduce:flex-wrap")
     expect(
       items
-        .slice(10)
+        .slice(15)
         .every((i) => i.className.includes("motion-reduce:hidden")),
     ).toBe(true)
     expect(
       items
-        .slice(0, 10)
+        .slice(0, 15)
         .some((i) => i.className.includes("motion-reduce:hidden")),
     ).toBe(false)
     // A faixa mostra cada nome duas vezes (a cópia fecha o laço) e só a

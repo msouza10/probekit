@@ -4,6 +4,7 @@ import { CreditsGrid } from "@/components/page/CreditsGrid"
 import { StackMap, type Layer } from "@/components/page/StackMap"
 import { AuthorCard, type Author } from "@/components/page/AuthorCard"
 import { inlineLink, introText, prose } from "@/components/page/classes"
+import { vouchersEnabled } from "@/lib/features"
 
 const repository = "https://github.com/msouza10/probekit"
 
@@ -35,6 +36,45 @@ const layers: Layer[] = [
   },
 ]
 
+// As etapas dos vouchers só aparecem com a flag ligada, como a página e o menu.
+const voucherLayers: Layer[] = [
+  {
+    name: "Coletor",
+    role: "Vouchers: quem busca as promoções",
+    detail:
+      "Um job em Python, empacotado em container, roda de hora em hora na Azure. Ele lê feeds públicos de fornecedores de cloud e de tecnologia, separa os textos que parecem falar de voucher ou de desconto em certificação e descarta os repetidos.",
+    tech: [
+      { logo: "Python" },
+      { logo: "Docker" },
+      { logo: "Microsoft Azure", label: "Azure Container Apps Job" },
+    ],
+  },
+  {
+    name: "Análise",
+    role: "Vouchers: quem entende cada promoção",
+    detail:
+      "Cada texto novo vai a um modelo de linguagem, que diz se aquilo é mesmo uma promoção e tira dele o fornecedor, o desconto e a data de término, com um grau de confiança. Se o texto não diz quando termina, o site mostra que o prazo é indeterminado. Há um teto de chamadas por execução.",
+    tech: [{ logo: "Gemini" }, { logo: "Groq" }],
+  },
+  {
+    name: "Banco",
+    role: "Vouchers: onde as promoções ficam",
+    detail:
+      "O resultado vai para um Cosmos DB, que guarda cada promoção e o registro da última execução do coletor. A API só lê esse banco, nunca escreve nele.",
+    tech: [{ logo: "Microsoft Azure", label: "Cosmos DB" }],
+  },
+  {
+    name: "Publicação",
+    role: "Vouchers: como chega ao site",
+    detail:
+      "A cada 5 minutos a API confere o registro da última execução. Se ele mudou, ela escolhe só as promoções com desconto que o modelo reconheceu como voucher com confiança suficiente e regrava um arquivo no servidor. A rota /api/vouchers serve esse arquivo, e a Cloudflare guarda a resposta por 5 minutos, então quem visita nunca espera o banco.",
+    tech: [
+      { logo: "Go", label: "API em Go" },
+      { logo: "Cloudflare", label: "Cache da Cloudflare" },
+    ],
+  },
+]
+
 const delivery: Layer = {
   name: "Entrega",
   role: "Como tudo chega ao ar",
@@ -62,6 +102,7 @@ const author: Author = {
 }
 
 export function Sobre() {
+  const vouchers = vouchersEnabled()
   return (
     <InfoPage
       title="Um laboratório para aprender fazendo."
@@ -71,9 +112,9 @@ export function Sobre() {
             O Probekit é um laboratório pessoal. É onde eu testo, aprendo e
             aplico tecnologias, algumas que estou começando a estudar, outras
             que já uso no dia a dia. O que aprendo fica sobretudo por trás das
-            ferramentas: Terraform, GitHub Actions, Oracle Cloud, Cloudflare,
-            rede e arquitetura. As escolhas são minhas, então o projeto é
-            opinativo e pode mudar a qualquer momento.
+            ferramentas, em como a infraestrutura é montada, publicada e mantida
+            no ar. As escolhas são minhas, então o projeto é opinativo e pode
+            mudar a qualquer momento.
           </p>
           <p className={introText}>
             Por enquanto são duas ferramentas,{" "}
@@ -84,6 +125,15 @@ export function Sobre() {
             <Link to="/dns-lookup" className={inlineLink}>
               DNS Lookup
             </Link>
+            {vouchers ? (
+              <>
+                , e uma página de{" "}
+                <Link to="/voucher" className={inlineLink}>
+                  Vouchers
+                </Link>
+                , que reúne descontos em certificações de TI
+              </>
+            ) : null}
             . As próximas entram quando eu tiver uma pergunta que elas
             respondam.
           </p>
@@ -91,7 +141,10 @@ export function Sobre() {
       }
     >
       <InfoSection id="feito" title="Do que é feito">
-        <StackMap layers={layers} delivery={delivery} />
+        <StackMap
+          layers={vouchers ? [...layers, ...voucherLayers] : layers}
+          delivery={delivery}
+        />
         <p className={prose}>
           O caminho de um pedido, o pipeline e a infraestrutura estão explicados
           na página{" "}

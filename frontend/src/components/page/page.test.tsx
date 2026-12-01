@@ -168,7 +168,7 @@ describe("StackMap", () => {
     ).toEqual(["Site", "API", "Entrega"])
     expect(screen.getByText("React 19")).toBeInTheDocument()
     expect(screen.getByText("Go")).toBeInTheDocument()
-    expect(screen.getByText(/Publica as três camadas/)).toBeInTheDocument()
+    expect(screen.getByText(/Publica as camadas acima/)).toBeInTheDocument()
     // Parado (sem IntersectionObserver): nenhum ponto viajante decorativo.
     expect(
       document.querySelectorAll("[aria-hidden='true']").length,
@@ -195,7 +195,17 @@ describe("CreditsGrid", () => {
     })
     const items = within(list).getAllByRole("listitem")
     expect(items.map((item) => item.textContent)).toEqual(
-      expect.arrayContaining(["Go", "Oracle Cloud", "Cloudflare", "Infisical"]),
+      expect.arrayContaining([
+        "Go",
+        "Python",
+        "Microsoft Azure",
+        "Docker",
+        "Gemini",
+        "Groq",
+        "Oracle Cloud",
+        "Cloudflare",
+        "Infisical",
+      ]),
     )
     for (const item of items)
       expect(item.querySelector("svg")).toHaveAttribute("aria-hidden", "true")
@@ -209,6 +219,6 @@ describe("CreditsGrid", () => {
     expect(go).toHaveAttribute("rel", expect.stringContaining("noreferrer"))
     for (const link of screen.getAllByRole("link"))
       expect(link.getAttribute("href")).toMatch(/^https:\/\//)
-    expect(screen.getAllByRole("link")).toHaveLength(10)
+    expect(screen.getAllByRole("link")).toHaveLength(15)
   })
 })

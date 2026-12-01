@@ -51,10 +51,11 @@ function LayerBody({ layer }: { layer: Layer }) {
 }
 
 /**
- * Mapa das camadas do Probekit. As três primeiras (o que o visitante usa até
- * onde a API roda) ficam num trilho vertical: a linha se desenha uma vez e um
- * ponto desce por ela, como um pedido. A entrega fica fora do trilho, abaixo,
- * porque não é parte do caminho de um pedido: é o que publica as três.
+ * Mapa das camadas do Probekit. As camadas de `layers` (do que o visitante usa
+ * até onde a API roda e de onde vêm os dados) ficam num trilho vertical: a
+ * linha se desenha uma vez e um ponto desce por ela, como um pedido. A entrega
+ * fica fora do trilho, abaixo, porque não é parte do caminho de um pedido: é o
+ * que publica as camadas do trilho.
  * Com movimento reduzido tudo aparece parado e sem o ponto.
  */
 export function StackMap({
@@ -118,7 +119,7 @@ export function StackMap({
       >
         <p className="inline-flex items-center gap-2 font-sans text-caption font-medium tracking-[0.12em] text-muted-foreground uppercase">
           <ArrowUp aria-hidden="true" className="size-3.5" />
-          Publica as três camadas acima
+          Publica as camadas acima
         </p>
         <LayerBody layer={delivery} />
       </motion.div>
