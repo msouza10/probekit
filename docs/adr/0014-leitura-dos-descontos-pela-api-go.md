@@ -128,11 +128,16 @@ Verificado em 2026-11-24, na documentação oficial:
 - **Token:** vem de `login.microsoftonline.com` e, no exemplo da documentação, dura cerca de 1 hora (`expires_in` 3 599).
 - **Federação:** o provedor externo precisa ser OIDC com descoberta e assinatura RS256, com o `sub` idêntico.
 
+Verificado em 2026-12-01, nas duas VMs em produção (API na versão 1.7.1):
+
+- **O app Go, na OCI, autentica no Cosmos de ponta a ponta com o certificado.** O primeiro teste falhou com `AADSTS700016` porque o secret `API_ENTRA_CLIENT_ID` tinha um identificador que o Entra não conhecia. Com o secret corrigido e um novo deploy, o log das duas VMs passou a mostrar `vouchers: arquivo regravado`, e a rota respondeu `200` na origem das duas. O segredo de cliente (plano B) e o arquivo publicado pelo coletor (plano C) não foram necessários.
+- **As VMs saem para o endpoint de login da Microsoft e para o do Cosmos** pela rede atual da OCI: a leitura só teria funcionado se as duas conexões saíssem.
+- **O certificado é aceito em PEM**, o formato que o `azidentity` leu nesta instalação.
+- **O limitador de requisições passou a remover os IPs inativos** (issue #135, PR #150, release 1.7.1), o que resolve a consequência registrada acima sobre o mapa que só crescia. Os testes, rodados com `go test -race`, cobrem a remoção, a contagem dos IPs ativos e a concorrência.
+
 **Falta confirmar:**
 
-- Se o app Go, na OCI, autentica no Cosmos de ponta a ponta com o certificado. É o teste que decide esta ADR; se falhar, valem o segredo de cliente (plano B) e o arquivo publicado (plano C).
-- Se as VMs conseguem sair para o endpoint de login da Microsoft e para o endpoint do Cosmos pela rede atual da OCI. Não olhei as regras de saída.
-- O formato do arquivo do certificado aceito pelo `azidentity` (PEM ou PKCS#12) e o que acontece quando ele expira.
+- O que acontece quando o certificado expira (o procedimento de troca está no [runbook dos vouchers](../runbook-vouchers.md)).
 - O escopo (audiência) do token do Cosmos e o formato do endpoint da conta. As páginas só trazem marcadores.
 - Se `--principal-id` é o identificador do **objeto** do principal de serviço (e não o do app). A página diz só "identificador único"; confirmar com `az ad sp show` na criação.
 - Se o criador tem permissão de registrar aplicativos no tenant da assinatura, e se um tenant é criado com a assinatura pay-as-you-go. É provável, mas as páginas lidas não afirmam.

@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import Sobre from "./Sobre"
 
 const repository = "https://github.com/msouza10/probekit"
@@ -14,6 +14,57 @@ function renderPage() {
 }
 
 describe("Sobre", () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  const abertura = () =>
+    screen.getByRole("heading", { level: 1 }).closest("section") as HTMLElement
+
+  it("com os vouchers ligados, a abertura cita a página e o coletor", () => {
+    renderPage()
+    const text = abertura().textContent ?? ""
+    expect(text).toMatch(
+      /por trás das ferramentas, em como a infraestrutura é montada, publicada e mantida no ar\./,
+    )
+    expect(text).not.toMatch(/Azure|Python/)
+    expect(text).toMatch(
+      /duas ferramentas, Ping e DNS Lookup, e uma página de Vouchers, que reúne descontos em certificações de TI/,
+    )
+    expect(
+      within(abertura()).getByRole("link", { name: "Vouchers" }),
+    ).toHaveAttribute("href", "/voucher")
+  })
+
+  it("diz que a API pede 5 minutos de cache, sem garantir o prazo da Cloudflare", () => {
+    renderPage()
+    const text = screen
+      .getByRole("heading", { level: 3, name: "Publicação" })
+      .closest("li")?.textContent
+    expect(text).toMatch(
+      /pede à Cloudflare que guarde a resposta por 5 minutos/,
+    )
+    expect(text).toMatch(/o prazo efetivo ainda não foi confirmado/)
+    expect(text).not.toMatch(/a Cloudflare guarda a resposta por 5 minutos/)
+  })
+
+  it("com os vouchers desligados, a abertura não promete a página nem o coletor", () => {
+    vi.stubEnv("DEV", false)
+    renderPage()
+    const text = abertura().textContent ?? ""
+    expect(text).toMatch(
+      /Por enquanto são duas ferramentas, Ping e DNS Lookup\./,
+    )
+    expect(text).toMatch(/mantida no ar\./)
+    expect(text).not.toMatch(/Vouchers|coletor|Python/)
+    expect(
+      within(abertura()).queryByRole("link", { name: "Vouchers" }),
+    ).toBeNull()
+    expect(
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["Site", "API", "Servidor", "Entrega"])
+  })
+
   it("tem um h1 e um link para o repositório", () => {
     const { container } = renderPage()
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
@@ -66,6 +117,54 @@ describe("Sobre", () => {
     ])
   })
 
+  it("conta o caminho dos vouchers em quatro etapas, na ordem em que o dado anda", () => {
+    renderPage()
+    const section = screen
+      .getByRole("heading", { level: 2, name: "Do que é feito" })
+      .closest("section") as HTMLElement
+    const layers = within(section)
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent)
+    expect(layers).toEqual([
+      "Site",
+      "API",
+      "Servidor",
+      "Coletor",
+      "Análise",
+      "Banco",
+      "Publicação",
+      "Entrega",
+    ])
+
+    const chipsOf = (layer: string) =>
+      within(
+        within(section).getByRole("list", { name: `Tecnologias: ${layer}` }),
+      )
+        .getAllByRole("listitem")
+        .map((chip) => chip.textContent)
+    expect(chipsOf("Coletor")).toEqual([
+      "Python",
+      "Docker",
+      "Azure Container Apps Job",
+    ])
+    expect(chipsOf("Análise")).toEqual(["Gemini", "Groq"])
+    expect(chipsOf("Banco")).toEqual(["Cosmos DB"])
+    expect(chipsOf("Publicação")).toEqual(["API em Go", "Cache da Cloudflare"])
+
+    // Cada etapa diz que é dos vouchers, para não parecer parte do caminho de
+    // um pedido de ping.
+    for (const layer of ["Coletor", "Análise", "Banco", "Publicação"]) {
+      const item = within(section)
+        .getByRole("heading", { level: 3, name: layer })
+        .closest("li") as HTMLElement
+      expect(item.textContent).toMatch(/Vouchers:/)
+    }
+    expect(
+      within(section).getByText(/roda de hora em hora/),
+    ).toBeInTheDocument()
+    expect(within(section).getByText(/A cada 5 minutos/)).toBeInTheDocument()
+  })
+
   it("liga as ferramentas e a Arquitetura por rotas do próprio site", () => {
     renderPage()
     expect(screen.getByRole("link", { name: "Ping" })).toHaveAttribute(
@@ -100,15 +199,30 @@ describe("Sobre", () => {
     expect(
       screen.getByRole("link", { name: /Enviar sugestão/ }),
     ).toHaveAttribute("href", `${repository}/issues`)
-    // AWS e Azure só aparecem na biografia (experiência de quem faz), nunca
-    // como parte do projeto.
-    const outsideAuthor = [...container.querySelectorAll("section")]
+    // AWS só aparece na biografia (experiência de quem faz), nunca como parte
+    // do projeto, e o site não promete multicloud.
+    const outsideAuthor = [...container.querySelectorAll("section")].filter(
+      (section) => section.getAttribute("aria-labelledby") !== "quem-title",
+    )
+    expect(outsideAuthor.map((s) => s.textContent).join(" ")).not.toMatch(
+      /multicloud|\bAWS\b/i,
+    )
+    // O Azure faz parte do projeto só no caminho dos vouchers. Fora da
+    // biografia ele aparece nessas etapas e nos créditos, e em mais nenhum lugar.
+    let elsewhere = outsideAuthor
       .filter(
-        (section) => section.getAttribute("aria-labelledby") !== "quem-title",
+        (section) =>
+          section.getAttribute("aria-labelledby") !== "creditos-title",
       )
       .map((section) => section.textContent)
       .join(" ")
-    expect(outsideAuthor).not.toMatch(/multicloud|\b(AWS|Azure)\b/i)
+    for (const layer of ["Coletor", "Análise", "Banco", "Publicação"]) {
+      const item = screen
+        .getByRole("heading", { level: 3, name: layer })
+        .closest("li") as HTMLElement
+      elsewhere = elsewhere.replace(item.textContent ?? "", "")
+    }
+    expect(elsewhere).not.toMatch(/\bAzure\b/i)
   })
 
   it("não repete nenhum id", () => {

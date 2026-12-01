@@ -14,7 +14,7 @@ export default function LogoCloudBlock() {
           to { transform: translateX(-50%); }
         }
         .logo-cloud-track {
-          animation: logo-cloud-marquee 32s linear infinite;
+          animation: logo-cloud-marquee 48s linear infinite;
         }
         .logo-cloud-mask:hover .logo-cloud-track {
           animation-play-state: paused;
