@@ -34,6 +34,18 @@ describe("Sobre", () => {
     ).toHaveAttribute("href", "/voucher")
   })
 
+  it("diz que a API pede 5 minutos de cache, sem garantir o prazo da Cloudflare", () => {
+    renderPage()
+    const text = screen
+      .getByRole("heading", { level: 3, name: "Publicação" })
+      .closest("li")?.textContent
+    expect(text).toMatch(
+      /pede à Cloudflare que guarde a resposta por 5 minutos/,
+    )
+    expect(text).toMatch(/o prazo efetivo ainda não foi confirmado/)
+    expect(text).not.toMatch(/a Cloudflare guarda a resposta por 5 minutos/)
+  })
+
   it("com os vouchers desligados, a abertura não promete a página nem o coletor", () => {
     vi.stubEnv("DEV", false)
     renderPage()

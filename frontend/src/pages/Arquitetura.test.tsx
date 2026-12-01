@@ -190,6 +190,16 @@ describe("Arquitetura", () => {
     expect(container.textContent).not.toMatch(/\b(AWS|Azure)\b/i)
   })
 
+  it("diz que a API pede 5 minutos de cache, sem garantir o prazo da Cloudflare", () => {
+    const { container } = renderPage()
+    const text = container.textContent ?? ""
+    expect(text).toMatch(
+      /pede à Cloudflare que guarde a resposta por 5 minutos/,
+    )
+    expect(text).toMatch(/o prazo efetivo ainda não foi confirmado/)
+    expect(text).not.toMatch(/A Cloudflare guarda a resposta por 5 minutos/)
+  })
+
   it("não afirma que as VMs se atualizam sozinhas", () => {
     const { container } = renderPage()
     expect(container.textContent).not.toMatch(/atualizam sozinhas/i)

@@ -67,7 +67,7 @@ const voucherLayers: Layer[] = [
     name: "Publicação",
     role: "Vouchers: como chega ao site",
     detail:
-      "A cada 5 minutos a API confere o registro da última execução. Se ele mudou, ela escolhe só as promoções com desconto que o modelo reconheceu como voucher com confiança suficiente e regrava um arquivo no servidor. A rota /api/vouchers serve esse arquivo, e a Cloudflare guarda a resposta por 5 minutos, então quem visita nunca espera o banco.",
+      "A cada 5 minutos a API confere o registro da última execução. Se ele mudou, ela escolhe só as promoções com desconto que o modelo reconheceu como voucher com confiança suficiente e regrava um arquivo no servidor. A rota /api/vouchers serve esse arquivo e pede à Cloudflare que guarde a resposta por 5 minutos (o prazo efetivo ainda não foi confirmado), então quem visita nunca espera o banco.",
     tech: [
       { logo: "Go", label: "API em Go" },
       { logo: "Cloudflare", label: "Cache da Cloudflare" },
