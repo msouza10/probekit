@@ -16,7 +16,7 @@ const adr = (file: string) => `${repository}/blob/main/docs/adr/${file}`
 type Source = { href: string; label: string }
 
 // Cada parágrafo só afirma o que está nestes arquivos: OVERVIEW.md,
-// docs/adr (0001, 0002, 0005, 0007, 0008), .github/workflows e infra/terraform.
+// docs/adr (0001, 0002, 0005, 0007, 0008, 0017), .github/workflows e infra/terraform.
 const sections: {
   id: string
   number: string
@@ -34,6 +34,7 @@ const sections: {
     paragraphs: [
       "O cliente faz dois pedidos independentes. O primeiro vai ao Cloudflare Workers, que serve a interface web, uma SPA em React com HTML, JS e CSS estáticos. O segundo é feito pela própria interface, já no cliente: o JavaScript dela chama a API em api.probekit.cc, em outra origem e com CORS. Esse pedido passa pelo proxy da Cloudflare, chega ao NLB da Oracle Cloud e cai em uma das duas máquinas, onde o binário em Go termina o TLS. O Workers não fica no caminho da API.",
       "Antes de qualquer pacote sair, a API confere o destino e recusa endereços privados, de loopback e de link-local. O ping usa ICMP de verdade, então a latência mostrada é a da máquina até o alvo. O limite é de 50 requisições a cada 5 minutos por visitante. Como o pedido chega pela Cloudflare, a API lê o endereço do visitante no cabeçalho CF-Connecting-IP, mas só quando a conexão vem de uma faixa de endereços da Cloudflare; quem acessar o balanceador direto não consegue forjá-lo. A contagem fica na memória de cada servidor.",
+      "Os vouchers seguem outro caminho. Um coletor, que roda de hora em hora fora das máquinas da API, grava as promoções num banco. Cada máquina da API consulta esse banco a cada 5 minutos, grava o resultado num arquivo local e serve o arquivo em /api/vouchers, então o pedido do visitante nunca espera o banco. A Cloudflare guarda a resposta por 5 minutos, e se a consulta ao banco falhar a API segue servindo o arquivo anterior.",
     ],
     diagram: <ArchitectureDiagram />,
     sources: [
