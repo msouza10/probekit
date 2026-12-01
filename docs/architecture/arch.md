@@ -1,7 +1,7 @@
 # Probekit — Arquitetura
 
 Status: No ar (primeiro marco: ping e DNS lookup)
-Última atualização: 17/10/2026
+Última atualização: 01/12/2026
 Tipo: Documento vivo
 Projeto: Probekit
 
@@ -56,7 +56,9 @@ A arquitetura inicial usa Cloudflare para hospedar o frontend e Oracle Cloud Inf
 | Componente | Endpoint | Responsabilidade |
 |---|---|---|
 | Frontend | `probekit.cc` e `www.probekit.cc` | SPA React servida por um Cloudflare Worker só com assets estáticos (`frontend/wrangler.toml`). Publicado manualmente com o Wrangler |
-| Backend | `api.probekit.cc` | API Go: ping ICMP, DNS lookup, rate limit e CORS |
+| Backend | `api.probekit.cc` | API Go: ping ICMP, DNS lookup, vouchers (`/api/vouchers`), rate limit e CORS |
+| Coletor de vouchers | Azure Container Apps Job | Job em Python, de hora em hora (padrão do Terraform em `infra/terraform/azure`), que lê feeds públicos, pede a um LLM os dados da promoção e grava no Cosmos DB ([ADR-0012](../adr/0012-coletor-de-descontos-em-container-apps-job.md)) |
+| Cosmos DB | Conta na Azure | Guarda os itens do coletor e o documento `last_run`. A API só o lê, com o app do Entra e um certificado ([ADR-0013](../adr/0013-banco-de-descontos-no-cosmos-db.md), [ADR-0014](../adr/0014-leitura-dos-descontos-pela-api-go.md)) |
 | Network Load Balancer | Entrada da API na OCI | Distribuição L4 (TCP/443) das conexões, sem terminar TLS. Preserva o IP de origem da conexão |
 | VMs OCI | Endereços privados | Execução da API Go, incluindo terminação de TLS (Origin CA) |
 | Terraform | `infra/terraform/` | Rede, VMs e NLB na OCI; registro DNS `api` (proxied) na Cloudflare. State remoto em bucket OCI |
@@ -83,6 +85,17 @@ Os passos abaixo detalham o caminho da requisição até a VM.
 **Qual IP o Go enxerga.** O NLB preserva o IP de origem da conexão (padrão do `isPreserveSource`; confirmado em 2026-10-17 listando as conexões estabelecidas na VM com `ss`). Portanto `r.RemoteAddr` é o IP da **borda da Cloudflare** (faixa `172.64.0.0/13` e semelhantes), e o IP do usuário só aparece no cabeçalho `CF-Connecting-IP`. O limite de requisições usa `utils.RealIP` (`backend/api-service-golang/utils/client_ip.go`): só confia no cabeçalho quando a conexão vem de uma faixa de IP da Cloudflare, carregada da API pública da Cloudflare na inicialização do serviço; fora das faixas, usa o IP da própria conexão. Como o NLB preserva a origem, quem acessar o NLB direto aparece com o próprio IP, fora das faixas, e não consegue forjar o cabeçalho. Se a lista de faixas não carregar na inicialização, o erro vai para o log e o limite passa a usar o IP da conexão, ou seja, o da borda. Implementado no commit `4dda529` (release 1.2.1); em 2026-10-26 a API em produção respondia na versão 1.3.0. O comportamento por usuário, de ponta a ponta, ainda não foi testado de fora.
 
 **Health check.** O NLB verifica as VMs abrindo uma conexão TCP na 443 a cada 10 segundos e fechando sem fazer o handshake TLS. O Go registra cada uma como `http: TLS handshake error ... EOF`; é ruído esperado, não falha.
+
+### 4.3 Vouchers
+
+A página de vouchers não lê o banco ao vivo. O dado anda em etapas, cada uma com seu próprio ritmo (detalhes e como operar em [runbook-vouchers.md](../runbook-vouchers.md), decisão em [ADR-0017](../adr/0017-api-serve-os-descontos-por-arquivo-e-cache-de-borda.md)):
+
+1. O coletor (Azure Container Apps Job) roda de hora em hora, grava os itens no Cosmos DB e sobrescreve o documento `last_run`.
+2. Cada VM da API lê o `last_run` a cada 5 minutos, autenticando no Entra com um certificado. Só se a coleta mudou e não falhou, ela consulta os itens, aplica a regra de admissão e regrava um arquivo na pasta de estado do serviço, de forma atômica.
+3. `GET /api/vouchers` serve esse arquivo, com `Cache-Control` e `s-maxage` de 5 minutos. Sem o arquivo, responde `503` com `vouchers_unavailable`.
+4. A Cloudflare guarda a resposta na borda e o site chama `api.probekit.cc/api/vouchers` como qualquer outra rota da API. O site só mostra a seção quando foi construído com `VITE_ENABLE_VOUCHERS=true`.
+
+Se o Cosmos ou o certificado falharem, o arquivo anterior continua sendo servido e o erro vai para o log da API; o visitante vê apenas o `last_collected_at` envelhecer.
 
 ## 5. Decisões resolvidas
 

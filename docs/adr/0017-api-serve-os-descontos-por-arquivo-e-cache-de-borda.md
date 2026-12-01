@@ -142,12 +142,19 @@ Verificado em 2026-11-30:
 - **Cloudflare (documentação oficial):** JSON não é cacheado por padrão e exige uma regra "elegível para cache"; `s-maxage` vale só para caches compartilhados, e os navegadores o ignoram; `stale-if-error` é aceito; o `Vary` em regras de cache existe em todos os planos, mas é opcional por regra; a limpeza por URL é permitida no plano grátis; o **TTL mínimo de borda do plano grátis é de 2 horas**.
 - **RAM.** Estimativa (não medida na VM): o processo da API deve ficar bem abaixo de 100 MB. O único crescimento sem teto é o do limitador por IP, tratado em issue própria.
 
+Verificado em 2026-12-01, em produção (API na versão 1.7.1, nas duas VMs):
+
+- **O arquivo é gravado e servido.** Cada VM registrou `vouchers: arquivo regravado` e passou a ter o arquivo na pasta de estado do serviço (`StateDirectory`); a rota respondeu `200` na origem das duas, e `503` enquanto o arquivo não existia, como a decisão prevê.
+- **O erro de autenticação foi para o log e não derrubou a API.** Entre 2026-11-30 e 2026-12-01, com o secret errado, o log trazia uma linha a cada 5 minutos e a rota seguiu em `503`. Como a pasta ainda estava vazia, não havia arquivo antigo para preservar: o comportamento "o arquivo anterior permanece" ainda não foi exercitado.
+- **A resposta pública** de `https://api.probekit.cc/api/vouchers` veio com `200`, `Cache-Control: public, max-age=14400, s-maxage=300, stale-if-error=86400`, `Access-Control-Allow-Origin: *` e `cf-cache-status: HIT`.
+- **O site foi publicado com a variável ligada.** O _Deploy Frontend_ terminou com sucesso, e o código do site publicado contém a chamada a `/api/vouchers`. A página não foi aberta num navegador.
+
 **Falta confirmar:**
 
 - **O experimento da Cloudflare:** se o `s-maxage` abaixo de 2 horas é respeitado no plano grátis (cenário A) ou não (cenário B), e se a opção de ignorar a query string existe no plano grátis. A documentação não responde a nenhuma das duas. (Se `Vary: Origin` separa as cópias por origem deixou de importar para esta rota, que responde `*`.)
 - O custo em RU e o tamanho real da consulta completa dos itens, no Data Explorer.
 - Como o `ORDER BY` do Cosmos trata um documento sem `sort_at` (pendência já registrada na ADR-0015).
-- O formato do certificado que o `azidentity` aceita e o que acontece quando ele expira (pendência já registrada na ADR-0014).
+- O que acontece quando o certificado do Entra expira (o formato PEM já foi confirmado em 2026-12-01, ver ADR-0014).
 - Se o teto de 500 itens é o certo para uma página sobre promoções vigentes.
 
 ## Referências
