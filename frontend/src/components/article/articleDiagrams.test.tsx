@@ -4,11 +4,12 @@ import { ArticleDiagram, articleDiagrams } from "./articleDiagrams"
 import { diagramNames } from "./diagramNames"
 
 describe("diagramNames", () => {
-  it("lista os três diagramas de /arquitetura", () => {
+  it("lista os diagramas disponíveis nos artigos", () => {
     expect([...diagramNames]).toEqual([
       "arquitetura",
       "pipeline",
       "infraestrutura",
+      "acesso-deploy",
     ])
   })
 })

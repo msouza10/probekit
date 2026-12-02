@@ -48,7 +48,7 @@ const links = [
 export function DeployAccessDiagram() {
   return (
     <Diagram
-      id="deploy-access"
+      id="acesso-deploy"
       title="Do plano cifrado ao deploy da API"
       summary={summary}
       steps={steps}
