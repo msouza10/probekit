@@ -5,7 +5,7 @@ description: "Quantos arquivos YAML são necessários para parar de fazer deploy
 date: 2026-12-02
 ---
 
-![Toda a infraestrutura do ProbeKit é uma pilha de blocos apoiada numa peça fina, marcada como “Horas de trabalho para evitar cinco minutos de trabalho”.](/articles/pipeline-acesso-producao-meme.png)
+![Toda a infraestrutura do ProbeKit é uma pilha de blocos apoiada numa peça fina, marcada como “Horas de trabalho para evitar cinco minutos de trabalho”.](/articles/pipeline-acesso-producao-meme.webp)
 
 Antes mesmo de fazer o primeiro deploy do ProbeKit, já me dava preguiça de pensar em entrar por SSH nas duas VMs da Oracle Cloud toda vez que eu mudasse a API Go. Em alguns lugares meu nick é lazytux, então fiz jus ao nome e fui procurar um jeito de automatizar esse trabalho.
 
