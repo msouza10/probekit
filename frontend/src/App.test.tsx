@@ -11,9 +11,8 @@ describe("App", () => {
       </MemoryRouter>,
     )
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /probekit/i })).toHaveAttribute(
-      "href",
-      "/",
-    )
+    expect(
+      screen.getByRole("link", { name: "Probekit início" }),
+    ).toHaveAttribute("href", "/")
   })
 })

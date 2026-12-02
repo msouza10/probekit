@@ -8,6 +8,7 @@ export const diagramNames = [
   "arquitetura",
   "pipeline",
   "infraestrutura",
+  "acesso-deploy",
 ] as const
 
 export type DiagramName = (typeof diagramNames)[number]

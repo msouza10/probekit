@@ -63,6 +63,7 @@ Uma linha sozinha, com uma linha em branco antes e depois, inclui um diagrama da
 | `arquitetura`    | do cliente à API         |
 | `pipeline`       | o caminho de uma mudança |
 | `infraestrutura` | o que o Terraform cria   |
+| `acesso-deploy`   | do plano cifrado ao deploy da API |
 
 Cada diagrama entra **uma vez por artigo** (os ids do SVG são fixos). Um nome que não está na tabela derruba o build.
 

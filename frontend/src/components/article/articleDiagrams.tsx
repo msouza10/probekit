@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
 import { ArchitectureDiagram } from "@/components/diagrams/ArchitectureDiagram"
+import { DeployAccessDiagram } from "@/components/diagrams/DeployAccessDiagram"
 import { InfrastructureDiagram } from "@/components/diagrams/InfrastructureDiagram"
 import { PipelineDiagram } from "@/components/diagrams/PipelineDiagram"
 import { type DiagramName, diagramNames } from "./diagramNames"
@@ -14,6 +15,7 @@ export const articleDiagrams: Record<DiagramName, ComponentType> = {
   arquitetura: ArchitectureDiagram,
   pipeline: PipelineDiagram,
   infraestrutura: InfrastructureDiagram,
+  "acesso-deploy": DeployAccessDiagram,
 }
 
 const isDiagramName = (name: string): name is DiagramName =>

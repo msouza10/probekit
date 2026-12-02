@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { articlePath, articles } from "@/lib/articles"
 import Home from "./Home"
 
 /*
@@ -126,8 +127,10 @@ describe("Home com o destaque de voucher", () => {
     const linha = within(heroi).getByRole("link", {
       name: /AWS.*−50%/,
     })
-    const artigo = within(heroi).getByRole("link", { name: /Olá, mundo/ })
+    const ultimoArtigo = articles[0]
+    const artigo = within(heroi).getByRole("link", { name: ultimoArtigo.title })
 
+    expect(artigo).toHaveAttribute("href", articlePath(ultimoArtigo.slug))
     expect(within(heroi).getByText("Voucher ativo")).toBeInTheDocument()
     expect(
       artigo.compareDocumentPosition(linha) & Node.DOCUMENT_POSITION_FOLLOWING,
