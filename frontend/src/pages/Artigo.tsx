@@ -1,7 +1,7 @@
 import { use } from "react"
 import { Link, useParams } from "react-router-dom"
 import { ArticleBody } from "@/components/article/ArticleBody"
-import { inlineLink, introText } from "@/components/page/classes"
+import { inlineLink } from "@/components/page/classes"
 import { PageToc } from "@/components/page/PageToc"
 import { useActiveId } from "@/components/page/useActiveId"
 import { Reveal } from "@/components/Reveal"
@@ -48,7 +48,9 @@ function ArticleView({ slug }: { slug: string }) {
             </h1>
           </Reveal>
           <Reveal delay={0.08} className="flex flex-col gap-4">
-            <p className={introText}>{meta.description}</p>
+            <p className="max-w-[36rem] rounded-lg border border-current/15 bg-muted px-4 py-3 text-body text-foreground">
+              {meta.description}
+            </p>
             <p className="font-sans text-caption text-muted-foreground">
               <time dateTime={meta.date}>{formatDate(meta.date)}</time>
               {" · "}

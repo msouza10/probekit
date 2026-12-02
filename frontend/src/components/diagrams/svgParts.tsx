@@ -13,7 +13,12 @@ export function delay(seconds: number): CSSProperties {
 }
 
 // Seta aberta que termina em (x, y), apontando na direção `dir`.
-export function arrow(dir: "right" | "down" | "up", x: number, y: number) {
+export function arrow(
+  dir: "right" | "left" | "down" | "up",
+  x: number,
+  y: number,
+) {
+  if (dir === "left") return `M${x + 6} ${y - 5} L${x} ${y} L${x + 6} ${y + 5}`
   if (dir === "right") return `M${x - 6} ${y - 5} L${x} ${y} L${x - 6} ${y + 5}`
   if (dir === "down") return `M${x - 5} ${y - 6} L${x} ${y} L${x + 5} ${y - 6}`
   return `M${x - 5} ${y + 6} L${x} ${y} L${x + 5} ${y + 6}`
